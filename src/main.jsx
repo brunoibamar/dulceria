@@ -28,6 +28,7 @@ import RestockFields from './RestockFields.jsx';
 import ShoppingList from './ShoppingList.jsx';
 import { receivePurchase } from './inventory.js';
 import PersonButton from './PersonButton';
+import AccountPicker from './AccountPicker.jsx';
 import Calculator from './Calculator';
 import Modal from './Modal';
 import { CashPayment, DirectCharge, PaymentForm } from './Payments';
@@ -91,6 +92,7 @@ function App() {
     [operationId, setOperationId] = useState(initial.operationId || uid());
   const [modal, setModal] = useState(null),
     [busy, setBusy] = useState(false),
+    [chargePerson, setChargePerson] = useState(''),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('todos'),
     [inventoryFilter, setInventoryFilter] = useState('all'),
@@ -243,6 +245,8 @@ function App() {
   }
   function openModal(value) {
     setError('');
+    if (value.type === 'charge')
+      setChargePerson(data.people.some((p) => p.id === target && !p.archived) ? target : '');
     setModal(value.type === 'restock' ? { ...value, operationId: uid() } : value);
   }
   function openVoid(id) {
@@ -503,7 +507,11 @@ function App() {
         )}
         {monthlyClose.attention && monthlyClose.config?.enabled && tab !== 'respaldo' && (
           <div className="alert" role="status">
-            <span>El cierre mensual necesita atención. Tus registros se conservan.</span>
+            <span>
+              <b>El cierre mensual automático no terminó.</b>{' '}
+              {monthlyClose.status || 'Revisa el estado y los permisos de la carpeta en Respaldo.'}{' '}
+              Descargar un respaldo mensual no completa este cierre; tus registros se conservan.
+            </span>
             <button onClick={() => go('respaldo')}>Revisar cierre</button>
           </div>
         )}
@@ -1384,23 +1392,13 @@ function App() {
               {modal.type === 'charge' && (
                 <>
                   <h2 className="big pink">{money(total)}</h2>
-                  <label>
-                    Persona
-                    <select
-                      name="person"
-                      required
-                      defaultValue={activePeople.some((p) => p.id === target) ? target : ''}
-                    >
-                      <option value="" disabled>
-                        Elige una cuenta
-                      </option>
-                      {activePeople.map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.name} · {money(debt(p.id))}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <AccountPicker
+                    people={activePeople}
+                    balances={balances}
+                    value={chargePerson}
+                    onChange={setChargePerson}
+                    busy={busy}
+                  />
                   {!activePeople.length && (
                     <p>Crea una persona en Deudores. Tu venta abierta se conservará.</p>
                   )}
@@ -1411,7 +1409,9 @@ function App() {
                   Cancelar
                 </button>
                 <button
-                  disabled={busy || (modal.type === 'charge' && !activePeople.length)}
+                  disabled={
+                    busy || (modal.type === 'charge' && (!activePeople.length || !chargePerson))
+                  }
                   className="primary"
                   type="submit"
                 >

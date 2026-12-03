@@ -76,6 +76,7 @@ export default function Backup({
           Elige una carpeta para guardar y verificar los meses terminados. Después se retira su
           detalle del navegador conservando inventario, deudas, ganancias y caja. Las cuentas
           fiadas, abonos y retiros se conservan para mantener sus cálculos e identificadores.
+          Descargar un informe mensual en Descargas manuales no completa este cierre automático.
         </p>
         <p>
           Funciona al abrir la aplicación o mientras permanece abierta. Si el navegador vuelve a
