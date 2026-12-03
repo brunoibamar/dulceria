@@ -112,7 +112,7 @@ export default function Backup({
             copias manuales; no se retirará ningún detalle automáticamente.
           </p>
         )}
-        <p role="status">
+        <p role="status" className={monthlyClose.attention ? 'warning' : undefined}>
           {monthlyClose.working
             ? 'Guardando y verificando archivos… Puedes seguir usando la aplicación.'
             : monthlyClose.status}

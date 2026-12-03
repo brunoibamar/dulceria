@@ -505,16 +505,20 @@ function App() {
             </button>
           </div>
         )}
-        {monthlyClose.attention && monthlyClose.config?.enabled && tab !== 'respaldo' && (
-          <div className="alert" role="status">
-            <span>
-              <b>El cierre mensual automático no terminó.</b>{' '}
-              {monthlyClose.status || 'Revisa el estado y los permisos de la carpeta en Respaldo.'}{' '}
-              Descargar un respaldo mensual no completa este cierre; tus registros se conservan.
-            </span>
-            <button onClick={() => go('respaldo')}>Revisar cierre</button>
-          </div>
-        )}
+        {monthlyClose.attention &&
+          monthlyClose.config?.enabled &&
+          !monthlyClose.config?.folder &&
+          tab !== 'respaldo' && (
+            <div className="alert" role="status">
+              <span>
+                <b>El cierre mensual automático no terminó.</b>{' '}
+                {monthlyClose.status ||
+                  'Revisa el estado y los permisos de la carpeta en Respaldo.'}{' '}
+                Descargar un respaldo mensual no completa este cierre; tus registros se conservan.
+              </span>
+              <button onClick={() => go('respaldo')}>Revisar cierre</button>
+            </div>
+          )}
         {refresh && (
           <div className="alert">
             <span>
