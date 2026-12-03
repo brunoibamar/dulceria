@@ -29,7 +29,9 @@ export default function AccountPicker({ people, balances, value, onChange, busy 
             <small>
               {balances.get(selected.id) > 0
                 ? `Debe ${money(balances.get(selected.id))}`
-                : 'Al corriente'}
+                : balances.get(selected.id) < 0
+                  ? `A favor ${money(-balances.get(selected.id))}`
+                  : 'Al corriente'}
             </small>
           </span>
           <span className="account-selected-label">Seleccionada</span>
@@ -55,7 +57,11 @@ export default function AccountPicker({ people, balances, value, onChange, busy 
                 {person.phone && <small>{person.phone}</small>}
               </span>
               <span className={`account-balance${amount > 0 ? ' owed' : ''}`}>
-                {amount > 0 ? `Debe ${money(amount)}` : 'Al corriente'}
+                {amount > 0
+                  ? `Debe ${money(amount)}`
+                  : amount < 0
+                    ? `A favor ${money(-amount)}`
+                    : 'Al corriente'}
               </span>
             </button>
           );

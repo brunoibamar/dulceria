@@ -46,6 +46,7 @@ export default function HistoryList({ entries, products, limit = 20, onVoid }) {
                 Recibido: {money(s.received)} · Cambio: {money(s.change)}
               </p>
             )}
+            {s.credit > 0 && <p>Saldo a favor guardado: {money(s.credit)}</p>}
             {s.voided && (
               <p>
                 Anulada el {date(s.voided.at)} · {s.voided.note}

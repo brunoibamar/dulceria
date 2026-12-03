@@ -4,21 +4,41 @@ export const financeData = (data) => data.finance || { version: 1, withdrawals: 
 export function businessSummary(data) {
   const sales = data.sales.filter((s) => !s.voided);
   const collectedBySale = new Map(sales.map((s) => [s.id, s.person ? 0 : s.total]));
-  const credits = new Map();
+  const events = [];
   for (const sale of sales.sort((a, b) => a.at.localeCompare(b.at))) {
-    if (sale.person) {
-      if (!credits.has(sale.person)) credits.set(sale.person, []);
-      credits.get(sale.person).push(sale);
-    }
+    if (sale.person) events.push({ at: sale.at, kind: 'sale', entry: sale });
   }
-  for (const payment of [...data.payments].sort((a, b) => a.at.localeCompare(b.at))) {
-    let left = payment.amount;
-    for (const sale of credits.get(payment.person) || []) {
-      // Older backups can contain payments whose timestamp precedes an imported charge.
-      const allocation = Math.min(left, sale.total - collectedBySale.get(sale.id));
-      collectedBySale.set(sale.id, collectedBySale.get(sale.id) + allocation);
-      left -= allocation;
-      if (!left) break;
+  for (const payment of data.payments)
+    events.push({ at: payment.at, kind: 'payment', entry: payment });
+  events.sort(
+    (a, b) =>
+      a.at.localeCompare(b.at) ||
+      (a.kind === b.kind ? 0 : a.kind === 'sale' ? -1 : 1) ||
+      a.entry.id.localeCompare(b.entry.id)
+  );
+  const accounts = new Map();
+  for (const event of events) {
+    const entry = event.entry;
+    let account = accounts.get(entry.person);
+    if (!account) {
+      account = { sales: [], credit: 0 };
+      accounts.set(entry.person, account);
+    }
+    if (event.kind === 'sale') {
+      account.sales.push(entry);
+      const allocation = Math.min(account.credit, entry.total);
+      collectedBySale.set(entry.id, allocation);
+      account.credit -= allocation;
+    } else {
+      let left = entry.applied ?? entry.amount;
+      for (const sale of account.sales) {
+        const allocation = Math.min(left, sale.total - collectedBySale.get(sale.id));
+        collectedBySale.set(sale.id, collectedBySale.get(sale.id) + allocation);
+        left -= allocation;
+        if (!left) break;
+      }
+      // Any extra cash remains as customer credit and is recognized only when used on a later sale.
+      account.credit += Math.max(0, entry.amount - (entry.applied ?? entry.amount)) + left;
     }
   }
   const base = data.carryover?.finance;

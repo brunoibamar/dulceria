@@ -261,7 +261,9 @@ export function saleVoidProblem(d, sale) {
   if (d.carryover && Date.parse(sale.at) < Date.parse(d.carryover.until))
     return 'La venta pertenece a un mes cerrado.';
   if (!sale.person) return '';
-  const paid = d.payments.filter((p) => p.person === sale.person).reduce((n, p) => n + p.amount, 0);
+  const paid = d.payments
+    .filter((p) => p.person === sale.person)
+    .reduce((n, p) => n + (p.applied ?? p.amount), 0);
   const charges = d.sales
     .filter((s) => !s.voided && s.person === sale.person)
     .sort((a, b) => a.at.localeCompare(b.at));
@@ -292,12 +294,32 @@ export function voidSale(d, id, reason, now = new Date()) {
   sale.voided = { at, note };
   return d;
 }
-export function pay(d, id, value, method = 'cash') {
+export function pay(d, id, value, method = 'cash', { received = value, keepChange = false } = {}) {
   person(d, id);
   if (!amount(value) || value <= 0 || value > balance(d, id))
     throw Error('El abono debe ser mayor a cero y no superar el saldo.');
   if (!['cash', 'transfer'].includes(method)) throw Error('Elige efectivo o transferencia.');
-  d.payments.push({ id: uid(), person: id, amount: value, method, at: new Date().toISOString() });
+  const payment = {
+    id: uid(),
+    person: id,
+    amount: value,
+    applied: value,
+    method,
+    at: new Date().toISOString(),
+  };
+  if (method === 'cash') {
+    if (!amount(received) || received < value)
+      throw Error('El efectivo recibido no alcanza para cubrir el abono.');
+    const change = received - value,
+      credit = keepChange ? change : 0;
+    Object.assign(payment, {
+      amount: value + credit,
+      received,
+      change: change - credit,
+      credit,
+    });
+  }
+  d.payments.push(payment);
   return d;
 }
 export function validate(d) {
@@ -388,9 +410,22 @@ export function validate(d) {
       throw Error('Método de abono inválido.');
     if (!amount(p.amount) || !p.amount || !people.has(p.person) || !dated(p))
       throw Error('Abono inválido.');
+    if (
+      (p.applied !== undefined && (!amount(p.applied) || !p.applied || p.applied > p.amount)) ||
+      (p.credit !== undefined &&
+        (!amount(p.credit) || p.credit !== p.amount - (p.applied ?? p.amount))) ||
+      (p.received !== undefined &&
+        (p.method !== 'cash' ||
+          !amount(p.received) ||
+          p.received < p.amount ||
+          !amount(p.change ?? 0) ||
+          p.received !== p.amount + (p.change ?? 0))) ||
+      (p.change !== undefined && (p.method !== 'cash' || !amount(p.change)))
+    )
+      throw Error('Cambio o saldo a favor inválido.');
     balances.set(p.person, balances.get(p.person) - p.amount);
   }
-  if ([...balances.values()].some((n) => n < 0 || !Number.isSafeInteger(n)))
+  if ([...balances.values()].some((n) => !Number.isSafeInteger(n)))
     throw Error('Un abono supera la deuda o el saldo es inválido.');
   for (const x of d.stock)
     if (

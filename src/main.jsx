@@ -186,6 +186,7 @@ function App() {
     if (data?.sales.some((s) => s.id === operationId)) resetDraft();
   }, [data, operationId]);
   const debt = (id) => balances.get(id) || 0;
+  const balanceText = (id) => (debt(id) < 0 ? `A favor ${money(-debt(id))}` : money(debt(id)));
   const personHasHistory = (id) =>
     data.sales.some((sale) => sale.person === id || sale.customer === id) ||
     data.payments.some((payment) => payment.person === id);
@@ -404,7 +405,7 @@ function App() {
   const activeProducts = data.products.filter((p) => !p.archived),
     activePeople = data.people.filter((p) => !p.archived),
     shortages = activeProducts.filter(low);
-  const debts = [...balances.values()].reduce((n, v) => n + v, 0),
+  const debts = [...balances.values()].reduce((n, v) => n + Math.max(0, v), 0),
     now = new Date(clock),
     todays = data.sales.filter((s) => !s.voided && inPeriod(s.at, 'today', now));
   const voidTarget = modal?.type === 'voidSale' && data.sales.find((s) => s.id === modal.saleId);
@@ -413,7 +414,13 @@ function App() {
       (p) =>
         matches(`${p.name} ${p.phone}`, search) &&
         (filter === 'archivados' ? p.archived : !p.archived) &&
-        (filter === 'deben' ? debt(p.id) > 0 : filter === 'corriente' ? debt(p.id) === 0 : true)
+        (filter === 'deben'
+          ? debt(p.id) > 0
+          : filter === 'corriente'
+            ? debt(p.id) === 0
+            : filter === 'favor'
+              ? debt(p.id) < 0
+              : true)
     )
     .sort((a, b) => debt(b.id) - debt(a.id) || a.name.localeCompare(b.name, 'es'));
   const products = data.products
@@ -756,6 +763,7 @@ function App() {
                 <option value="todos">Cuentas activas</option>
                 <option value="deben">Deben</option>
                 <option value="corriente">Al corriente</option>
+                <option value="favor">Con saldo a favor</option>
                 <option value="archivados">Archivados</option>
               </select>
             </div>
@@ -774,7 +782,7 @@ function App() {
                       onOptions={() => openModal({ type: 'personOptions', person: p })}
                     />
                     <strong className={debt(p.id) > 0 ? 'pink' : 'mint'}>
-                      {money(debt(p.id))}
+                      {balanceText(p.id)}
                     </strong>
                   </div>
                   <div className="actions">
@@ -787,7 +795,7 @@ function App() {
                     </button>
                     <button
                       className="green"
-                      disabled={!debt(p.id)}
+                      disabled={debt(p.id) <= 0}
                       onClick={() => openModal({ type: 'pay', person: p })}
                     >
                       − Abonar
@@ -1230,9 +1238,12 @@ function App() {
               person={currentPerson}
               data={data}
               busy={busy}
-              onConfirm={async (amount, method) => {
+              onConfirm={async (amount, method, options) => {
                 if (
-                  await commit((d) => pay(d, currentPerson.id, amount, method), 'Abono registrado')
+                  await commit(
+                    (d) => pay(d, currentPerson.id, amount, method, options),
+                    'Abono registrado'
+                  )
                 )
                   setModal(null);
               }}
@@ -1311,8 +1322,10 @@ function App() {
             <>
               <p>{currentPerson.phone}</p>
               <p>{currentPerson.notes}</p>
-              <small>SALDO ACTUAL</small>
-              <h2 className="big pink">{money(debt(currentPerson.id))}</h2>
+              <small>{debt(currentPerson.id) < 0 ? 'SALDO A FAVOR' : 'SALDO PENDIENTE'}</small>
+              <h2 className={`big ${debt(currentPerson.id) > 0 ? 'pink' : 'mint'}`}>
+                {balanceText(currentPerson.id)}
+              </h2>
               <div className="actions">
                 <button
                   className="primary"
@@ -1323,7 +1336,7 @@ function App() {
                 </button>
                 <button
                   className="green"
-                  disabled={!debt(currentPerson.id)}
+                  disabled={debt(currentPerson.id) <= 0}
                   onClick={() => openModal({ type: 'pay', person: currentPerson })}
                 >
                   Abonar

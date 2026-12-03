@@ -150,21 +150,31 @@ export function DirectCharge({ person, busy, onConfirm }) {
 export function PaymentForm({ person, data, busy, onConfirm }) {
   const owed = balance(data, person.id),
     [value, setValue] = useState('');
-  const [method, setMethod] = useState('cash');
+  const [method, setMethod] = useState('cash'),
+    [received, setReceived] = useState(''),
+    [keepChange, setKeepChange] = useState(false);
   let parsed = 0;
   try {
     parsed = cents(value);
+  } catch {}
+  let cash = null;
+  try {
+    if (method === 'cash' && parsed > 0) cash = cashChange(parsed, received);
   } catch {}
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (parsed > 0 && parsed <= owed) onConfirm(parsed, method);
+        if (parsed > 0 && parsed <= owed && (method === 'transfer' || cash))
+          onConfirm(parsed, method, { received: cash?.received, keepChange });
       }}
     >
       <p>{person.name}</p>
       <small>SALDO PENDIENTE</small>
       <h2 className="big pink">{money(owed)}</h2>
+      <p className="hint">
+        Indica cuánto abonas a la deuda y, si paga en efectivo, cuánto dinero te entregó.
+      </p>
       <label>
         Método del abono
         <select value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -185,6 +195,48 @@ export function PaymentForm({ person, data, busy, onConfirm }) {
           required
         />
       </label>
+      {method === 'cash' && (
+        <>
+          <label>
+            Efectivo recibido ($)
+            <input
+              type="number"
+              inputMode="decimal"
+              min={parsed / 100 || 0.01}
+              step="0.01"
+              value={received}
+              onChange={(e) => setReceived(e.target.value)}
+              placeholder="Escribe cuánto te entregó"
+              required
+            />
+          </label>
+          {cash && (
+            <>
+              <div className="change" aria-live="polite">
+                <small>
+                  {keepChange ? 'CAMBIO QUE SE GUARDA A SU FAVOR' : 'CAMBIO A ENTREGAR'}
+                </small>
+                <strong>{money(cash.change)}</strong>
+              </div>
+              {cash.change > 0 && (
+                <label className="checkline">
+                  <input
+                    type="checkbox"
+                    checked={keepChange}
+                    onChange={(e) => setKeepChange(e.target.checked)}
+                  />
+                  Dejar ese cambio como saldo a favor para compras futuras
+                </label>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {method === 'transfer' && (
+        <p className="hint">
+          Registra solo el importe que recibiste por transferencia; no hay cambio.
+        </p>
+      )}
       <button
         type="button"
         className="outline full"
@@ -193,9 +245,16 @@ export function PaymentForm({ person, data, busy, onConfirm }) {
         Liquidar saldo completo
       </button>
       <p className="hint" aria-live="polite">
-        Saldo después del abono: {money(Math.max(0, owed - parsed))}
+        Saldo después del abono:{' '}
+        {money(Math.max(0, owed - parsed - (keepChange ? cash?.change || 0 : 0)))}
+        {keepChange && cash?.change > 0 && owed - parsed - cash.change < 0
+          ? ` · A favor: ${money(-(owed - parsed - cash.change))}`
+          : ''}
       </p>
-      <button className="green full" disabled={busy || parsed <= 0 || parsed > owed}>
+      <button
+        className="green full"
+        disabled={busy || parsed <= 0 || parsed > owed || (method === 'cash' && !cash)}
+      >
         Confirmar abono
       </button>
     </form>
