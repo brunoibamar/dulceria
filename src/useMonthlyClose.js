@@ -53,6 +53,14 @@ export default function useMonthlyClose({ data, busy, clock, onChanged }) {
   async function choose() {
     try {
       const folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+      const permission = await folder.requestPermission({ mode: 'readwrite' });
+      if (permission !== 'granted') {
+        setAttention(true);
+        setStatus(
+          'No se concedió permiso de escritura. Autoriza la carpeta para completar el cierre mensual.'
+        );
+        return;
+      }
       const value = {
         enabled: true,
         folder,
@@ -63,9 +71,8 @@ export default function useMonthlyClose({ data, busy, clock, onChanged }) {
       setConfig(value);
       attempted.current = 0;
       setAttention(false);
-      setStatus(
-        'Carpeta guardada. El cierre se comprobará automáticamente al terminar los formularios abiertos.'
-      );
+      setStatus('Permiso concedido. Comprobando y guardando los cierres mensuales pendientes…');
+      await run(folder, true);
     } catch (e) {
       if (e.name !== 'AbortError') setStatus(e.message);
     }
