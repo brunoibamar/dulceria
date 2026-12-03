@@ -16,8 +16,15 @@ export function cashFlows(d) {
       amount: -w.amount,
       method: w.destination === 'cash' ? 'cash' : 'transfer',
     });
-  for (const m of d.finance?.movements || [])
+  for (const m of d.finance?.movements || []) {
     flows.push({ id: `movement:${m.id}`, amount: -m.amount, method: m.method || 'unknown' });
+    for (const correction of m.corrections || [])
+      flows.push({
+        id: `movement-correction:${correction.id}`,
+        amount: correction.cashDelta,
+        method: m.method || 'unknown',
+      });
+  }
   for (const a of cashData(d).adjustments) {
     flows.push({
       id: `cash:${a.id}`,

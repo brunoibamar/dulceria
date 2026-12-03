@@ -68,7 +68,7 @@ export function businessSummary(data) {
       .reduce((n, m) => n + m.amount, base?.expenses || 0),
     reinvested = ledger.movements
       .filter((m) => m.kind === 'reinvestment')
-      .reduce((n, m) => n + m.amount, base?.reinvested || 0),
+      .reduce((n, m) => n + (m.correctedAmount ?? m.amount), base?.reinvested || 0),
     withdrawn = ledger.withdrawals.reduce((n, w) => n + w.amount, 0);
   const personalConsumption = (ledger.consumptions || []).reduce(
     (n, c) => n + c.amount,
@@ -170,6 +170,80 @@ export function validateFinance(data, usedIds) {
       (m.method !== undefined && !['cash', 'transfer'].includes(m.method))
     )
       throw Error('Gasto o reinversión inválidos.');
+  for (const m of f.movements) {
+    if (m.purchaseVersion === undefined) continue;
+    const validItems = (items, amount) =>
+      Array.isArray(items) &&
+      items.length > 0 &&
+      new Set(items.map((item) => item?.lineId)).size === items.length &&
+      items.every(
+        (item) =>
+          item &&
+          typeof item.lineId === 'string' &&
+          item.lineId &&
+          data.products.some((product) => product.id === item.product) &&
+          typeof item.name === 'string' &&
+          Number.isSafeInteger(item.qty) &&
+          item.qty > 0 &&
+          Number.isSafeInteger(item.packages) &&
+          item.packages > 0 &&
+          Number.isSafeInteger(item.piecesPerPackage) &&
+          item.piecesPerPackage > 0 &&
+          item.qty === item.packages * item.piecesPerPackage &&
+          Number.isSafeInteger(item.total) &&
+          item.total > 0 &&
+          item.total <= 10_000_000_000 &&
+          Number.isSafeInteger(item.cost) &&
+          item.cost >= 0 &&
+          typeof item.updateCost === 'boolean' &&
+          (item.previousCost === null ||
+            item.previousCost === undefined ||
+            (Number.isSafeInteger(item.previousCost) && item.previousCost >= 0)) &&
+          (item.previousCostStatus === undefined ||
+            ['real', 'estimated', 'unknown', 'new'].includes(item.previousCostStatus))
+      ) &&
+      items.reduce((sum, item) => sum + item.total, 0) === amount;
+    if (
+      m.kind !== 'reinvestment' ||
+      m.purchaseVersion !== 1 ||
+      !validItems(m.items, m.correctedAmount ?? m.amount) ||
+      (m.correctedAmount !== undefined &&
+        (!Number.isSafeInteger(m.correctedAmount) ||
+          m.correctedAmount <= 0 ||
+          m.correctedAmount > 10_000_000_000)) ||
+      (m.corrections !== undefined &&
+        (!Array.isArray(m.corrections) ||
+          m.corrections.some(
+            (correction) =>
+              !correction ||
+              typeof correction.id !== 'string' ||
+              !correction.id ||
+              usedIds.has(correction.id) ||
+              !Number.isFinite(Date.parse(correction.at)) ||
+              !Number.isSafeInteger(correction.previousAmount) ||
+              correction.previousAmount <= 0 ||
+              correction.previousAmount > 10_000_000_000 ||
+              !Number.isSafeInteger(correction.amount) ||
+              correction.amount <= 0 ||
+              correction.amount > 10_000_000_000 ||
+              correction.cashDelta !== correction.previousAmount - correction.amount ||
+              !validItems(correction.previousItems, correction.previousAmount) ||
+              !validItems(correction.items, correction.amount)
+          )))
+    )
+      throw Error('El detalle de la reinversión es inválido.');
+    for (const correction of m.corrections || []) usedIds.add(correction.id);
+    if (
+      m.corrections?.length &&
+      (m.corrections[0].previousAmount !== m.amount ||
+        m.corrections.at(-1).amount !== m.correctedAmount ||
+        m.corrections.some(
+          (correction, index) =>
+            index > 0 && correction.previousAmount !== m.corrections[index - 1].amount
+        ))
+    )
+      throw Error('El historial de correcciones de reinversión es inválido.');
+  }
   for (const c of f.consumptions || [])
     if (
       !Array.isArray(c.items) ||

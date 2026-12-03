@@ -26,7 +26,7 @@ import { readDraft, readLocal, writeLocal } from './local.js';
 import ProductFields from './ProductFields';
 import RestockFields from './RestockFields.jsx';
 import ShoppingList from './ShoppingList.jsx';
-import { receivePurchase } from './inventory.js';
+import { receivePurchase, recordReinvestment, correctReinvestment } from './inventory.js';
 import PersonButton from './PersonButton';
 import AccountPicker from './AccountPicker.jsx';
 import Calculator from './Calculator';
@@ -36,6 +36,7 @@ import HistoryList, { date } from './HistoryList';
 import VoidSaleForm from './VoidSaleForm.jsx';
 import Dashboard from './Dashboard';
 import Finance, { WithdrawalForm, BusinessMovementForm } from './Finance.jsx';
+import ReinvestmentForm from './ReinvestmentForm.jsx';
 import { recordWithdrawal, recordBusinessMovement, recordConsumption } from './finance.js';
 import Cashbox, { CashCountForm, CashAdjustmentForm } from './Cashbox.jsx';
 import { recordCashCount, recordCashAdjustment } from './cashbox.js';
@@ -73,7 +74,9 @@ const titleFor = (m) =>
     consumption: 'Consumo personal de mercancía',
     cashCount: 'Conteo de caja física',
     cashAdjustment: 'Mover efectivo o transferencia',
-    businessMovement: 'Registrar compra o gasto del negocio',
+    businessMovement: 'Registrar gasto del negocio',
+    reinvestment: 'Reinvertir en mercancía',
+    correctReinvestment: 'Corregir última reinversión',
   })[m.type];
 
 function App() {
@@ -98,8 +101,7 @@ function App() {
     [inventoryFilter, setInventoryFilter] = useState('all'),
     [sort, setSort] = useState('name'),
     [catalogSearch, setCatalogSearch] = useState('');
-  const [online, setOnline] = useState(navigator.onLine),
-    [lastExport, setLastExport] = useState(() => readLocal('lastExport', null)),
+  const [lastExport, setLastExport] = useState(() => readLocal('lastExport', null)),
     [verifiedBackup, setVerifiedBackup] = useState(() => readLocal('verifiedBackup', null)),
     [clock, setClock] = useState(Date.now());
   const saving = useRef(false),
@@ -129,20 +131,15 @@ function App() {
       channel.current.onmessage = reload;
     } catch {}
     const focus = () => {
-        reload();
-        setClock(Date.now());
-      },
-      network = () => setOnline(navigator.onLine);
+      reload();
+      setClock(Date.now());
+    };
     window.addEventListener('focus', focus);
-    window.addEventListener('online', network);
-    window.addEventListener('offline', network);
     const ticker = setInterval(() => setClock(Date.now()), 60000);
     return () => {
       channel.current?.close();
       clearInterval(ticker);
       window.removeEventListener('focus', focus);
-      window.removeEventListener('online', network);
-      window.removeEventListener('offline', network);
     };
   }, []);
   useEffect(() => {
@@ -465,11 +462,8 @@ function App() {
           }}
         >
           <span className="logo">◈</span>
-          <span>
-            Dulcería<small>UN POQUITO DE DULZURA</small>
-          </span>
+          <span>Dulcería</span>
         </a>
-        <p className="navlabel">TU NEGOCIO</p>
         <nav aria-label="Secciones de Dulcería">
           {tabs.map(([id, icon, label]) => (
             <button
@@ -486,17 +480,29 @@ function App() {
             </button>
           ))}
         </nav>
-        <div className="local">
-          <i /> Guardado en este dispositivo<small>Sin nube · Sin suscripciones</small>
-        </div>
       </aside>
       <main className={tab === 'venta' && total > 0 ? 'sale-with-checkout' : undefined}>
-        <header>
-          <div>
-            <p className="eyebrow">TU PEQUEÑO NEGOCIO, EN ORDEN</p>
-            <h1>{tabs.find((t) => t[0] === tab)[2]}</h1>
+        <header className="app-header">
+          <h1>{tabs.find((t) => t[0] === tab)[2]}</h1>
+          <div className="header-actions" aria-label="Accesos rápidos">
+            <button type="button" className="outline" onClick={() => go('venta')}>
+              ＋ Venta
+            </button>
+            <button
+              type="button"
+              className="outline"
+              onClick={() => openModal({ type: 'product' })}
+            >
+              ＋ Producto
+            </button>
+            <button
+              type="button"
+              className="outline"
+              onClick={() => openModal({ type: 'cashCount', operationId: uid() })}
+            >
+              ▣ Contar caja
+            </button>
           </div>
-          <span className="badge">● {online ? 'Local' : 'Sin conexión'}</span>
         </header>
         {error && !modal && (
           <div className="alert" role="alert">
@@ -1005,9 +1011,7 @@ function App() {
             onError={setError}
           />
         )}
-        <footer>
-          Dulcería · v1.3<span>Hecho para tu día a día. ✦</span>
-        </footer>
+        <footer>Dulcería · v1.3</footer>
       </main>
 
       {modal && (
@@ -1184,6 +1188,38 @@ function App() {
                   )
                 )
                   setModal(null);
+              }}
+            />
+          ) : modal.type === 'reinvestment' || modal.type === 'correctReinvestment' ? (
+            <ReinvestmentForm
+              key={modal.movement?.id || modal.operationId}
+              data={data}
+              available={modal.available ?? null}
+              movement={modal.movement}
+              busy={busy}
+              onConfirm={async (fields) => {
+                try {
+                  const saved = await commit(
+                    (d) =>
+                      modal.type === 'correctReinvestment'
+                        ? correctReinvestment(d, {
+                            movementId: modal.movement.id,
+                            total: fields.total,
+                            items: fields.items,
+                          })
+                        : recordReinvestment(d, {
+                            ...fields,
+                            id: modal.operationId,
+                            at: new Date().toISOString(),
+                          }),
+                    modal.type === 'correctReinvestment'
+                      ? 'Última reinversión corregida; inventario actualizado'
+                      : 'Reinversión registrada; inventario actualizado'
+                  );
+                  if (saved) setModal(null);
+                } catch (e) {
+                  setError(e.message);
+                }
               }}
             />
           ) : modal.type === 'businessMovement' ? (

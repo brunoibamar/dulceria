@@ -23,7 +23,8 @@ export default function Finance({ data, busy, onOpen, onGo }) {
     })),
     ...ledger.movements.map((m) => ({
       ...m,
-      label: m.kind === 'expense' ? 'Gasto del negocio' : 'Uso de reinversión',
+      amount: m.correctedAmount ?? m.amount,
+      label: m.kind === 'expense' ? 'Gasto del negocio' : 'Reinversión de mercancía',
       detail:
         m.method === 'cash'
           ? 'Pagado en efectivo'
@@ -37,18 +38,16 @@ export default function Finance({ data, busy, onOpen, onGo }) {
       detail: 'Descontado al costo; no sale efectivo',
     })),
   ].sort((a, b) => b.at.localeCompare(a.at));
+  const latestReinvestment = [...ledger.movements]
+    .filter((movement) => movement.kind === 'reinvestment')
+    .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))[0];
   return (
     <>
-      <p className="intro">Aparta lo que es del negocio y retira tu ganancia cuando tú decidas.</p>
       <section className="banner finance-balance">
         <div>
           <small>APARTADO PARA MÍ · GANANCIA ACUMULADA</small>
           <h2 className="big mint">{money(summary.available)}</h2>
-          <p>
-            Ganancia ya cobrada, con costos confirmados, menos gastos, consumos personales y
-            retiros. Aunque uses todo el efectivo en mercancía, este apartado se conserva y sigue
-            creciendo; las compras para resurtir no lo reducen.
-          </p>
+          <p>Ganancia cobrada y acumulada. La reinversión no reduce este apartado.</p>
         </div>
         <button
           className="green"
@@ -74,35 +73,13 @@ export default function Finance({ data, busy, onOpen, onGo }) {
           Registrar consumo
         </button>
       </section>
-      <p className="hint">
-        Puedes dejar tu ganancia dentro del negocio: las siguientes ventas y cobros la seguirán
-        aumentando. Un retiro parcial descuenta solo ese importe; retirar todo deja el apartado en
-        cero. El historial nunca se borra.
-      </p>
       <div className="cards">
         <section className="panel investment-balance">
           <small>DINERO LÍQUIDO DISPONIBLE PARA INVERTIR</small>
           <h2 className="big mint">
             {investable === null ? 'Cuenta efectivo y tarjeta' : money(investable)}
           </h2>
-          <p>
-            Se calcula con el efectivo y la tarjeta/transferencia contados, menos tu ganancia
-            acumulada para ti. Así el dinero que no has retirado sigue apartado y no se cuenta dos
-            veces como fondo para compras. El cálculo aparece después de un conteo conjunto real; la
-            transferencia histórica sola no demuestra cuánto hay hoy en el banco.
-          </p>
-          {currentFunds !== null && (
-            <>
-              <div className="row line">
-                <span>Dinero contado en caja + tarjeta</span>
-                <b>{money(currentFunds)}</b>
-              </div>
-              <div className="row line">
-                <span>Apartado para ti, pendiente de retiro</span>
-                <b>{money(summary.available)}</b>
-              </div>
-            </>
-          )}
+          <p>Registra aquí la compra y la app actualizará las existencias.</p>
           {ownerFundsShortfall > 0 && (
             <p className="warning">
               El apartado para ti supera el dinero contado por {money(ownerFundsShortfall)}. No hay
@@ -110,22 +87,53 @@ export default function Finance({ data, busy, onOpen, onGo }) {
             </p>
           )}
           {currentFunds === null && (
+            <p className="hint">Un conteo de caja permite estimar mejor cuánto queda libre.</p>
+          )}
+          <div className="row line">
+            <span>Reinvertido en mercancía</span>
+            <b>{money(summary.reinvested)}</b>
+          </div>
+          <button
+            className="primary full"
+            disabled={busy}
+            onClick={() =>
+              onOpen({ type: 'reinvestment', operationId: uid(), available: investable })
+            }
+          >
+            ＋ Registrar reinversión e inventario
+          </button>
+          {currentFunds === null && (
             <button className="outline full" disabled={busy} onClick={() => onGo?.('caja')}>
               Contar efectivo y tarjeta
             </button>
           )}
-          <div className="row line">
-            <span>Compras para resurtir registradas · histórico</span>
-            <b>{money(summary.reinvested)}</b>
-          </div>
+          <details className="finance-calculation">
+            <summary>Cómo se calcula el disponible</summary>
+            <p>
+              Efectivo y transferencia contados, menos la ganancia acumulada para ti. Una compra de
+              mercancía baja el fondo libre del negocio, pero no tu apartado personal.
+            </p>
+            {currentFunds !== null && (
+              <>
+                <div className="row line">
+                  <span>Dinero contado en caja + tarjeta</span>
+                  <b>{money(currentFunds)}</b>
+                </div>
+                <div className="row line">
+                  <span>Apartado para ti, pendiente de retiro</span>
+                  <b>{money(summary.available)}</b>
+                </div>
+              </>
+            )}
+          </details>
           <button
             className="outline full"
             disabled={busy}
             onClick={() =>
-              onOpen({ type: 'businessMovement', kind: 'reinvestment', operationId: uid() })
+              onOpen({ type: 'businessMovement', kind: 'expense', operationId: uid() })
             }
           >
-            Registrar compra o gasto del negocio
+            ＋ Registrar gasto del negocio
           </button>
         </section>
         <details className="panel finance-reserve">
@@ -200,9 +208,20 @@ export default function Finance({ data, busy, onOpen, onGo }) {
               )}
               {entry.items?.map((i) => (
                 <p key={i.product}>
-                  {i.name} × {i.qty} · costo {money(i.cost * i.qty)}
+                  {entry.purchaseVersion === 1
+                    ? `${i.name} · ${i.packages} caja(s) × ${i.piecesPerPackage} = ${i.qty} piezas · ${money(i.total)} · costo/pieza ${money(i.cost)}`
+                    : `${i.name} × ${i.qty} · costo ${money(i.cost * i.qty)}`}
                 </p>
               ))}
+              {entry.id === latestReinvestment?.id && entry.purchaseVersion === 1 && (
+                <button
+                  className="outline"
+                  type="button"
+                  onClick={() => onOpen({ type: 'correctReinvestment', movement: entry })}
+                >
+                  Corregir última compra
+                </button>
+              )}
               {entry.note && <p>{entry.note}</p>}
               <small>Identificador: {entry.id}</small>
             </div>
@@ -287,40 +306,25 @@ export function WithdrawalForm({ data, busy, onConfirm }) {
   );
 }
 export function BusinessMovementForm({ kind, busy, onConfirm }) {
-  const [movementKind, setMovementKind] = useState(kind || 'reinvestment');
-  const purchase = movementKind === 'reinvestment';
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
-        onConfirm({ amount: f.amount, note: f.note, method: f.method, kind: f.kind });
+        onConfirm({ amount: f.amount, note: f.note, method: f.method, kind: 'expense' });
       }}
     >
       <p>
-        {purchase
-          ? 'Registra dinero que ya usaste para comprar mercancía. Se descontará del dinero del negocio, sin reducir tu apartado de ganancia acumulada.'
-          : 'Registra un gasto operativo ya pagado, por ejemplo transporte o bolsas. Reducirá tu ganancia disponible.'}
+        Registra un gasto operativo ya pagado, por ejemplo transporte o bolsas. Reducirá tu ganancia
+        disponible.
       </p>
-      <label>
-        Tipo de movimiento
-        <select name="kind" value={movementKind} onChange={(e) => setMovementKind(e.target.value)}>
-          <option value="reinvestment">Compra de mercancía / reinversión</option>
-          <option value="expense">Gasto operativo del negocio</option>
-        </select>
-      </label>
       <label>
         Importe pagado ($)
         <input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required />
       </label>
       <label>
         Concepto
-        <input
-          name="note"
-          maxLength={500}
-          required
-          placeholder={purchase ? 'Ej. Compra de cajas de dulces' : 'Ej. Transporte de mercancía'}
-        />
+        <input name="note" maxLength={500} required placeholder="Ej. Transporte de mercancía" />
       </label>
       <label>
         ¿De dónde salió el dinero?
@@ -330,11 +334,11 @@ export function BusinessMovementForm({ kind, busy, onConfirm }) {
         </select>
       </label>
       <p className="hint">
-        Revisa antes de confirmar: el movimiento queda en el historial. No modifica existencias. Las
-        compras para resurtir se registran aquí como reinversión y no también como gasto.
+        El movimiento queda en el historial y no modifica existencias. Registra las compras de
+        mercancía en el apartado de reinversión.
       </p>
       <button className="primary full" disabled={busy}>
-        Guardar {purchase ? 'compra' : 'gasto'}
+        Guardar gasto
       </button>
     </form>
   );

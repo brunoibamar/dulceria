@@ -1,0 +1,426 @@
+import React, { useState } from 'react';
+import { cents, money, normalize, uid } from './domain.js';
+
+const newLine = () => ({
+  lineId: uid(),
+  mode: 'existing',
+  product: '',
+  query: '',
+  packages: '1',
+  piecesPerPackage: '1',
+  total: '',
+  salePrice: '',
+  updateCost: true,
+});
+
+function lineQuantity(line) {
+  const packages = Number(line.packages),
+    pieces = Number(line.piecesPerPackage);
+  return Number.isSafeInteger(packages) &&
+    packages > 0 &&
+    Number.isSafeInteger(pieces) &&
+    pieces > 0
+    ? packages * pieces
+    : 0;
+}
+
+export default function ReinvestmentForm({ data, available, busy, movement, onConfirm }) {
+  const editing = !!movement;
+  const products = data.products.filter((product) => !product.archived);
+  const [purchaseTotal, setPurchaseTotal] = useState(
+    editing ? ((movement.correctedAmount ?? movement.amount) / 100).toFixed(2) : ''
+  );
+  const [method, setMethod] = useState(movement?.method || 'cash');
+  const [lines, setLines] = useState(() =>
+    editing
+      ? movement.items.map((item) => ({
+          lineId: item.lineId,
+          mode: 'existing',
+          product: item.product,
+          query: item.name,
+          packages: String(item.packages),
+          piecesPerPackage: String(item.piecesPerPackage),
+          total: (item.total / 100).toFixed(2),
+          salePrice: '',
+          updateCost: item.updateCost,
+        }))
+      : [newLine()]
+  );
+  const [reviewed, setReviewed] = useState(false);
+  let total = 0;
+  try {
+    total = editing
+      ? lines.reduce((sum, line) => sum + cents(line.total), 0)
+      : cents(purchaseTotal);
+  } catch {}
+  const allocations = lines.map((line) => {
+    const product = data.products.find((candidate) => candidate.id === line.product);
+    const quantity = lineQuantity(line);
+    let lineTotal = 0,
+      salePrice = 0;
+    try {
+      lineTotal = cents(line.total);
+      if (line.mode === 'new') salePrice = cents(line.salePrice);
+    } catch {}
+    const name = line.mode === 'new' ? line.query.trim() : product?.name || '';
+    return {
+      ...line,
+      product,
+      name,
+      quantity,
+      lineTotal,
+      salePrice,
+      unitCost: quantity ? Math.round(lineTotal / quantity) : 0,
+    };
+  });
+  const allocated = allocations.reduce((sum, item) => sum + item.lineTotal, 0);
+  const remaining = total - allocated;
+  const duplicateProducts =
+    new Set(
+      allocations
+        .filter((line) => line.mode === 'existing' && line.product)
+        .map((line) => line.product.id)
+    ).size !== allocations.filter((line) => line.mode === 'existing' && line.product).length;
+  const duplicateNames =
+    new Set(allocations.map((line) => normalize(line.name)).filter(Boolean)).size !==
+    allocations.filter((line) => line.name).length;
+  const valid =
+    total > 0 &&
+    remaining === 0 &&
+    allocations.length > 0 &&
+    !duplicateProducts &&
+    !duplicateNames &&
+    allocations.every(
+      (line) =>
+        line.quantity > 0 &&
+        line.lineTotal > 0 &&
+        (line.mode === 'new'
+          ? line.name &&
+            line.salePrice > 0 &&
+            !products.some((p) => normalize(p.name) === normalize(line.name))
+          : !!line.product)
+    );
+
+  function updateLine(index, changes) {
+    setReviewed(false);
+    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...changes } : line)));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (!valid || !reviewed) return;
+    onConfirm({
+      total,
+      method,
+      items: allocations.map((line) => ({
+        lineId: line.lineId,
+        mode: editing ? 'existing' : line.mode,
+        product: line.product?.id || '',
+        name: line.name,
+        salePrice: line.salePrice,
+        packages: Number(line.packages),
+        piecesPerPackage: Number(line.piecesPerPackage),
+        quantity: line.quantity,
+        total: line.lineTotal,
+        unitCost: line.unitCost,
+        updateCost: editing ? line.updateCost : line.mode === 'new' ? true : line.updateCost,
+      })),
+    });
+  }
+
+  return (
+    <form className="reinvestment-form" onSubmit={submit}>
+      {editing ? (
+        <p className="hint">
+          Corrige las cajas, piezas o costos de la última reinversión. Se conserva el producto de
+          cada renglón y el inventario se ajusta por la diferencia.
+        </p>
+      ) : (
+        <>
+          {available !== null && (
+            <div className="row line">
+              <span>Disponible para reinvertir</span>
+              <b>{money(available)}</b>
+            </div>
+          )}
+          <label>
+            Monto total de esta compra ($)
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              value={purchaseTotal}
+              onChange={(event) => {
+                setPurchaseTotal(event.target.value);
+                setReviewed(false);
+              }}
+              required
+            />
+          </label>
+        </>
+      )}
+
+      {!editing && (
+        <div className="reinvestment-items-heading row">
+          <h3>Mercancía comprada</h3>
+          <button
+            type="button"
+            className="outline"
+            onClick={() => setLines((items) => [...items, newLine()])}
+          >
+            ＋ Agregar producto
+          </button>
+        </div>
+      )}
+
+      {allocations.map((line, index) => {
+        const matching = line.query.trim()
+          ? products
+              .filter((product) => normalize(product.name).includes(normalize(line.query)))
+              .filter((product) => product.id !== line.product?.id)
+              .slice(0, 5)
+          : [];
+        return (
+          <section className="reinvestment-line" key={line.lineId}>
+            <div className="row">
+              <b>Producto {index + 1}</b>
+              {!editing && lines.length > 1 && (
+                <button
+                  type="button"
+                  className="textbutton"
+                  aria-label={`Quitar producto ${index + 1}`}
+                  onClick={() => {
+                    setReviewed(false);
+                    setLines((items) => items.filter((item) => item.lineId !== line.lineId));
+                  }}
+                >
+                  Quitar
+                </button>
+              )}
+            </div>
+            {editing ? (
+              <p className="selected-product">
+                {line.product?.name || movement.items[index]?.name} · {line.product?.stock ?? 0}{' '}
+                piezas
+              </p>
+            ) : (
+              <>
+                <div className="segments" role="group" aria-label={`Tipo de producto ${index + 1}`}>
+                  <button
+                    type="button"
+                    aria-pressed={line.mode === 'existing'}
+                    className={line.mode === 'existing' ? 'selected' : ''}
+                    onClick={() => updateLine(index, { mode: 'existing', product: '', query: '' })}
+                  >
+                    Ya existe
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={line.mode === 'new'}
+                    className={line.mode === 'new' ? 'selected' : ''}
+                    onClick={() => updateLine(index, { mode: 'new', product: '', query: '' })}
+                  >
+                    Nuevo
+                  </button>
+                </div>
+                {line.mode === 'existing' ? (
+                  <>
+                    <label>
+                      Buscar producto
+                      <input
+                        type="search"
+                        value={line.query}
+                        onChange={(event) =>
+                          updateLine(index, { query: event.target.value, product: '' })
+                        }
+                        placeholder="Escribe el nombre"
+                      />
+                    </label>
+                    {line.product && (
+                      <p className="selected-product">Elegido: {line.product.name}</p>
+                    )}
+                    {matching.length > 0 && (
+                      <div className="reinvestment-matches">
+                        {matching.map((product) => (
+                          <button
+                            type="button"
+                            key={product.id}
+                            disabled={allocations.some(
+                              (entry, i) => i !== index && entry.product?.id === product.id
+                            )}
+                            onClick={() =>
+                              updateLine(index, { product: product.id, query: product.name })
+                            }
+                          >
+                            <span>{product.name}</span>
+                            <small>
+                              {product.stock} disponibles · costo {money(product.cost ?? 0)}
+                            </small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {!line.product && line.query && !matching.length && (
+                      <small>No coincide. Si es nuevo, cambia a “Nuevo”.</small>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      Nombre del producto nuevo
+                      <input
+                        maxLength={80}
+                        value={line.query}
+                        onChange={(event) => updateLine(index, { query: event.target.value })}
+                        placeholder="Ej. Kinder Bueno"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Precio de venta por pieza ($)
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.01"
+                        step="0.01"
+                        value={line.salePrice}
+                        onChange={(event) => updateLine(index, { salePrice: event.target.value })}
+                        required
+                      />
+                    </label>
+                  </>
+                )}
+              </>
+            )}
+
+            <div className="formgrid">
+              <label>
+                Cajas o paquetes
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={line.packages}
+                  onChange={(event) => updateLine(index, { packages: event.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Piezas por caja
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={line.piecesPerPackage}
+                  onChange={(event) => updateLine(index, { piecesPerPackage: event.target.value })}
+                  required
+                />
+              </label>
+            </div>
+            <label>
+              Costo total de este producto ($)
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="0.01"
+                value={line.total}
+                onChange={(event) => updateLine(index, { total: event.target.value })}
+                required
+              />
+            </label>
+            <div className="row line">
+              <span>{line.quantity || 0} piezas · costo aproximado por pieza</span>
+              <b>{line.quantity ? money(line.unitCost) : '—'}</b>
+            </div>
+            {!editing && line.mode === 'existing' && line.product && (
+              <label className="checkline">
+                <input
+                  type="checkbox"
+                  checked={line.updateCost}
+                  onChange={(event) => updateLine(index, { updateCost: event.target.checked })}
+                />
+                Actualizar el costo por pieza del producto
+              </label>
+            )}
+          </section>
+        );
+      })}
+
+      <section className="reinvestment-summary" aria-live="polite">
+        <div className="row">
+          <span>Total de la compra</span>
+          <b>{money(total)}</b>
+        </div>
+        <div className="row">
+          <span>Registrado en productos</span>
+          <b>{money(allocated)}</b>
+        </div>
+        <div className="row remaining-row">
+          <span>{remaining >= 0 ? 'Falta por asignar' : 'Excede el monto'}</span>
+          <b>{money(Math.abs(remaining))}</b>
+        </div>
+        {duplicateProducts && (
+          <p className="warning">
+            Un producto aparece más de una vez. Combina sus piezas en un solo renglón.
+          </p>
+        )}
+        {duplicateNames && (
+          <p className="warning">Hay nombres de productos repetidos en la lista.</p>
+        )}
+        {available !== null && total > available && (
+          <p className="warning">
+            La compra supera lo disponible contado por {money(total - available)}. Verifica el
+            monto.
+          </p>
+        )}
+      </section>
+
+      {!editing && (
+        <label>
+          ¿De dónde salió el dinero?
+          <select value={method} onChange={(event) => setMethod(event.target.value)}>
+            <option value="cash">Efectivo de caja</option>
+            <option value="transfer">Transferencia / cuenta bancaria</option>
+          </select>
+        </label>
+      )}
+
+      <details className="reinvestment-review">
+        <summary>Revisar antes de guardar</summary>
+        <div>
+          {allocations.map((line) => (
+            <div className="row line" key={line.lineId}>
+              <span>
+                {line.name || 'Producto sin elegir'} · {line.quantity} piezas
+              </span>
+              <b>{money(line.lineTotal)}</b>
+            </div>
+          ))}
+          <div className="row">
+            <strong>Total</strong>
+            <strong>{money(allocated)}</strong>
+          </div>
+        </div>
+      </details>
+      <label className="checkline">
+        <input
+          type="checkbox"
+          checked={reviewed}
+          onChange={(event) => setReviewed(event.target.checked)}
+        />
+        Confirmo que revisé productos, piezas y costos
+      </label>
+      <button className="primary full" disabled={busy || !valid || !reviewed}>
+        {busy
+          ? 'Guardando…'
+          : editing
+            ? 'Guardar corrección'
+            : 'Registrar reinversión e inventario'}
+      </button>
+    </form>
+  );
+}

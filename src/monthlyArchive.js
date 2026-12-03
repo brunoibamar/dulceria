@@ -19,7 +19,10 @@ export function monthlyArchive(data, month, now = new Date()) {
     payments: structuredClone(select(data.payments)),
     stock: structuredClone(select(data.stock)),
     finance: {
-      movements: structuredClone(select(data.finance?.movements)),
+      movements: structuredClone(select(data.finance?.movements)).map((movement) => ({
+        ...movement,
+        amount: movement.correctedAmount ?? movement.amount,
+      })),
       withdrawals: structuredClone(select(data.finance?.withdrawals)),
       consumptions: structuredClone(select(data.finance?.consumptions)),
     },
