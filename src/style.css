@@ -859,6 +859,42 @@ footer span {
 .finance-balance .big {
   font-size: 42px !important;
 }
+.finance-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.finance-metric {
+  display: grid;
+  gap: 7px;
+  align-content: center;
+  min-width: 0;
+  padding: 14px;
+}
+.finance-metric small {
+  font-size: 9px;
+  letter-spacing: 0.03em;
+}
+.finance-metric strong {
+  font-size: clamp(14px, 1.6vw, 20px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.finance-metric > span {
+  color: #a799b9;
+  font-size: 10px;
+}
+.finance-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.finance-balance p {
+  margin: 0;
+}
 .finance-balance p {
   max-width: 580px;
 }
@@ -886,6 +922,22 @@ footer span {
   line-height: 1.6;
 }
 @media (max-width: 780px) {
+  .finance-overview {
+    gap: 6px;
+  }
+  .finance-metric {
+    padding: 11px 9px;
+  }
+  .finance-metric small {
+    font-size: 8px;
+  }
+  .finance-metric strong {
+    font-size: clamp(13px, 3.6vw, 17px);
+  }
+  .finance-balance {
+    align-items: stretch;
+    flex-direction: column;
+  }
   .finance-balance .big {
     font-size: 36px !important;
   }
@@ -995,6 +1047,10 @@ textarea {
   padding: 9px 12px;
 }
 .toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   position: fixed;
   bottom: 22px;
   right: 24px;
@@ -1007,6 +1063,13 @@ textarea {
 .toast button {
   min-width: 36px;
   min-height: 36px;
+}
+.toast > span {
+  flex: 1;
+}
+.toast .undo-action {
+  color: #83e4c4;
+  white-space: nowrap;
 }
 .catalog {
   margin-top: 15px;
@@ -1058,6 +1121,16 @@ textarea {
 }
 .stock-alert {
   background: linear-gradient(130deg, #a8792b20, #60365a20);
+}
+.stock-alert-counts {
+  justify-content: flex-start;
+  gap: 18px;
+  margin-block: 12px;
+  color: #d8cadf;
+  font-size: 13px;
+}
+.stock-alert-counts b {
+  color: #f5c46c;
 }
 .low-stock {
   color: #ffd08a;
@@ -1660,16 +1733,6 @@ summary:focus-visible {
   letter-spacing: 0.12em;
   font-weight: 700;
 }
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.header-actions button {
-  padding: 9px 12px;
-  font-size: 12px;
-  white-space: nowrap;
-}
 .reinvestment-form {
   display: grid;
   gap: 8px;
@@ -1785,16 +1848,6 @@ summary:focus-visible {
   }
   .app-header h1 {
     font-size: 25px;
-  }
-  .header-actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .header-actions button {
-    padding: 8px 5px;
-    font-size: 10px;
   }
   .reinvestment-line {
     padding: 11px;

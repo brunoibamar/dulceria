@@ -9,6 +9,7 @@ import {
   cents,
   editPerson,
   money,
+  MAX_AMOUNT,
   pay,
   saveProduct,
   saleVoidProblem,
@@ -16,7 +17,6 @@ import {
   sell,
   sellPaid,
   sellOnAccount,
-  sum,
   uid,
   restock,
 } from './domain.js';
@@ -29,7 +29,6 @@ import ShoppingList from './ShoppingList.jsx';
 import { receivePurchase, recordReinvestment, correctReinvestment } from './inventory.js';
 import PersonButton from './PersonButton';
 import AccountPicker from './AccountPicker.jsx';
-import Calculator from './Calculator';
 import Modal from './Modal';
 import { CashPayment, DirectCharge, PaymentForm } from './Payments';
 import HistoryList, { date } from './HistoryList';
@@ -88,9 +87,7 @@ function App() {
     const v = readLocal('tab', 'venta');
     return tabs.some((t) => t[0] === v) ? v : 'venta';
   });
-  const [expr, setExpr] = useState(initial.expression),
-    [cart, setCart] = useState(initial.cart),
-    [catalog, setCatalog] = useState(initial.catalog),
+  const [cart, setCart] = useState(initial.catalog ? initial.cart : []),
     [target, setTarget] = useState(initial.target),
     [operationId, setOperationId] = useState(initial.operationId || uid());
   const [modal, setModal] = useState(null),
@@ -106,7 +103,8 @@ function App() {
     [clock, setClock] = useState(Date.now());
   const saving = useRef(false),
     channel = useRef(null),
-    draftWarning = useRef(false);
+    draftWarning = useRef(false),
+    undoRef = useRef(null);
   const {
     needRefresh: [refresh],
     updateServiceWorker,
@@ -144,19 +142,22 @@ function App() {
   }, []);
   useEffect(() => {
     if (
-      !writeLocal('draft', { expression: expr, cart, catalog, target, operationId }) &&
+      !writeLocal('draft', { expression: '', cart, catalog: true, target, operationId }) &&
       !draftWarning.current
     ) {
       draftWarning.current = true;
       setNotice('No se pudo guardar el borrador de venta. Evita recargar antes de terminarla.');
     }
-  }, [expr, cart, catalog, target, operationId]);
+  }, [cart, target, operationId]);
   useEffect(() => {
     writeLocal('tab', tab);
   }, [tab]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 7000);
+    const timer = setTimeout(() => {
+      setNotice('');
+      undoRef.current = null;
+    }, 7000);
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
@@ -194,7 +195,19 @@ function App() {
     setBusy(true);
     setError('');
     try {
-      const next = await transact(change, options);
+      let before;
+      const next = await transact((d) => {
+        before = structuredClone(d);
+        return change(d);
+      }, options);
+      undoRef.current = options?.capture
+        ? null
+        : {
+            before,
+            after: structuredClone(next),
+            message,
+            draft: { cart: structuredClone(cart), target, operationId },
+          };
       setData(next);
       setClock(Date.now());
       try {
@@ -210,8 +223,40 @@ function App() {
       setBusy(false);
     }
   }
+  async function undoLast() {
+    const saved = undoRef.current;
+    if (!saved || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await transact((current) => {
+        if (JSON.stringify(current) !== JSON.stringify(saved.after))
+          throw Error(
+            'Los datos cambiaron después. No se deshizo para conservar los movimientos nuevos.'
+          );
+        return saved.before;
+      });
+      undoRef.current = null;
+      setData(next);
+      setCart(saved.draft.cart);
+      setTarget(saved.draft.target);
+      setOperationId(saved.draft.operationId);
+      setClock(Date.now());
+      try {
+        channel.current?.postMessage('changed');
+      } catch {}
+      setNotice('Última acción deshecha');
+    } catch (e) {
+      undoRef.current = null;
+      setError(e.message);
+      setNotice('');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
   function resetDraft() {
-    setExpr('');
     setCart([]);
     setTarget('');
     setOperationId(uid());
@@ -222,8 +267,7 @@ function App() {
         (d) =>
           (person ? sell : buyer.onAccount ? sellOnAccount : sellPaid)(d, {
             ...buyer,
-            expression: expr,
-            cart: catalog ? cart : [],
+            cart,
             person,
             received,
             method,
@@ -428,24 +472,15 @@ function App() {
         (inventoryFilter === 'low' ? low(p) : inventoryFilter === 'empty' ? p.stock === 0 : true)
     )
     .sort((a, b) => (sort === 'stock' ? a.stock - b.stock : a.name.localeCompare(b.name, 'es')));
-  let total = 0,
-    invalid = false;
-  try {
-    total = catalog
-      ? cart.reduce(
-          (n, c) => n + (data.products.find((p) => p.id === c.product)?.price || 0) * c.qty,
-          0
-        )
-      : sum(expr);
-  } catch {
-    invalid = true;
-  }
-  const staleCart =
-    catalog &&
-    cart.some((c) => {
-      const p = data.products.find((p) => p.id === c.product);
-      return !p || p.archived || c.qty > p.stock;
-    });
+  const total = cart.reduce(
+      (n, c) => n + (data.products.find((p) => p.id === c.product)?.price || 0) * c.qty,
+      0
+    ),
+    invalid = !Number.isSafeInteger(total) || total > MAX_AMOUNT;
+  const staleCart = cart.some((c) => {
+    const p = data.products.find((p) => p.id === c.product);
+    return !p || p.archived || c.qty > p.stock;
+  });
   const currentPerson = modal?.person
     ? data.people.find((p) => p.id === modal.person.id) || modal.person
     : null;
@@ -484,25 +519,6 @@ function App() {
       <main className={tab === 'venta' && total > 0 ? 'sale-with-checkout' : undefined}>
         <header className="app-header">
           <h1>{tabs.find((t) => t[0] === tab)[2]}</h1>
-          <div className="header-actions" aria-label="Accesos rápidos">
-            <button type="button" className="outline" onClick={() => go('venta')}>
-              ＋ Venta
-            </button>
-            <button
-              type="button"
-              className="outline"
-              onClick={() => openModal({ type: 'product' })}
-            >
-              ＋ Producto
-            </button>
-            <button
-              type="button"
-              className="outline"
-              onClick={() => openModal({ type: 'cashCount', operationId: uid() })}
-            >
-              ▣ Contar caja
-            </button>
-          </div>
         </header>
         {error && !modal && (
           <div className="alert" role="alert">
@@ -512,8 +528,19 @@ function App() {
         )}
         {notice && (
           <div className="toast" role="status" key={notice}>
-            {notice}
-            <button aria-label="Cerrar aviso" onClick={() => setNotice('')}>
+            <span>{notice}</span>
+            {undoRef.current?.message === notice && (
+              <button type="button" className="undo-action" disabled={busy} onClick={undoLast}>
+                ↶ Deshacer
+              </button>
+            )}
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => {
+                undoRef.current = null;
+                setNotice('');
+              }}
+            >
               ×
             </button>
           </div>
@@ -546,7 +573,6 @@ function App() {
 
         {tab === 'venta' && (
           <>
-            <p className="intro">Suma, cobra y sigue endulzando el día.</p>
             {total > 0 && (
               <div className="mobile-checkout" aria-label="Total de la venta">
                 <div>
@@ -567,100 +593,87 @@ function App() {
             <div className="salegrid">
               <section className="panel calculator">
                 <div className="row">
-                  <h2>Calculadora rápida</h2>
+                  <h2>Catálogo de productos</h2>
                   <span className="pill">MXN</span>
                 </div>
-                <div className="segments">
-                  <button className={!catalog ? 'selected' : ''} onClick={() => setCatalog(false)}>
-                    Sumar precios
-                  </button>
-                  <button className={catalog ? 'selected' : ''} onClick={() => setCatalog(true)}>
-                    Catálogo opcional
-                  </button>
+                <div className="display catalog-total">
+                  <small>TOTAL DE LA VENTA</small>
+                  <strong>{invalid ? 'Revisa la cantidad' : money(total)}</strong>
                 </div>
-                {!catalog ? (
-                  <Calculator value={expr} onChange={setExpr} />
-                ) : (
-                  <>
-                    <div className="display catalog-total">
-                      <small>TOTAL DEL CATÁLOGO</small>
-                      <strong>{money(total)}</strong>
-                    </div>
-                    <input
-                      aria-label="Buscar en catálogo"
-                      placeholder="Buscar un dulce…"
-                      value={catalogSearch}
-                      onChange={(e) => setCatalogSearch(e.target.value)}
-                    />
-                    <div className="catalog">
-                      {activeProducts
-                        .filter((p) => matches(p.name, catalogSearch))
-                        .map((p) => {
-                          const quantity = cart.find((c) => c.product === p.id)?.qty || 0;
-                          return (
-                            <button
-                              disabled={p.stock <= quantity || !p.price}
-                              key={p.id}
-                              onClick={() => adjust(p, 1)}
-                            >
-                              {p.name}
-                              <small>
-                                {money(p.price)} · {p.stock - quantity} disponibles
-                              </small>
-                              {quantity > 0 && (
-                                <span className="pill feedback-pop" key={quantity}>
-                                  {quantity} en venta
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                    </div>
-                    {!activeProducts.length && (
-                      <p>Agrega tus productos en Inventario para empezar.</p>
-                    )}
-                    {cart.map((c) => {
-                      const p = data.products.find((p) => p.id === c.product);
+                <input
+                  aria-label="Buscar en catálogo"
+                  placeholder="Buscar un dulce…"
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                />
+                <div className="catalog">
+                  {activeProducts
+                    .filter((p) => matches(p.name, catalogSearch))
+                    .map((p) => {
+                      const quantity = cart.find((c) => c.product === p.id)?.qty || 0;
                       return (
-                        <div className="cart-line" key={c.product}>
-                          <div>
-                            <b>{p?.name || 'Producto no disponible'}</b>
-                            <small>{money((p?.price || 0) * c.qty)}</small>
-                          </div>
-                          <div className="quantity">
-                            <button
-                              aria-label={`Quitar una unidad de ${p?.name}`}
-                              onClick={() =>
-                                p
-                                  ? adjust(p, -1)
-                                  : setCart((v) => v.filter((x) => x.product !== c.product))
-                              }
-                            >
-                              −
-                            </button>
-                            <span key={c.qty} className="feedback-pop">
-                              {c.qty}
+                        <button
+                          disabled={p.stock <= quantity || !p.price}
+                          key={p.id}
+                          onClick={() => adjust(p, 1)}
+                        >
+                          {p.name}
+                          <small>
+                            {money(p.price)} · {p.stock - quantity} disponibles
+                          </small>
+                          {quantity > 0 && (
+                            <span className="pill feedback-pop" key={quantity}>
+                              {quantity} en venta
                             </span>
-                            <button
-                              aria-label={`Añadir una unidad de ${p?.name}`}
-                              disabled={!p || p.archived || c.qty >= p.stock}
-                              onClick={() => adjust(p, 1)}
-                            >
-                              ＋
-                            </button>
-                          </div>
-                          <button
-                            className="remove"
-                            aria-label={`Quitar ${p?.name || 'producto'} de la venta`}
-                            onClick={() => setCart((v) => v.filter((x) => x.product !== c.product))}
-                          >
-                            ×
-                          </button>
-                        </div>
+                          )}
+                        </button>
                       );
                     })}
-                  </>
+                </div>
+                {!!catalogSearch && !activeProducts.some((p) => matches(p.name, catalogSearch)) && (
+                  <p className="empty">No hay productos con ese nombre.</p>
                 )}
+                {!activeProducts.length && <p>Agrega tus productos en Inventario para empezar.</p>}
+                {cart.map((c) => {
+                  const p = data.products.find((p) => p.id === c.product);
+                  return (
+                    <div className="cart-line" key={c.product}>
+                      <div>
+                        <b>{p?.name || 'Producto no disponible'}</b>
+                        <small>{money((p?.price || 0) * c.qty)}</small>
+                      </div>
+                      <div className="quantity">
+                        <button
+                          aria-label={`Quitar una unidad de ${p?.name}`}
+                          onClick={() =>
+                            p
+                              ? adjust(p, -1)
+                              : setCart((v) => v.filter((x) => x.product !== c.product))
+                          }
+                        >
+                          −
+                        </button>
+                        <span key={c.qty} className="feedback-pop">
+                          {c.qty}
+                        </span>
+                        <button
+                          aria-label={`Añadir una unidad de ${p?.name}`}
+                          disabled={!p || p.archived || c.qty >= p.stock}
+                          onClick={() => adjust(p, 1)}
+                        >
+                          ＋
+                        </button>
+                      </div>
+                      <button
+                        className="remove"
+                        aria-label={`Quitar ${p?.name || 'producto'} de la venta`}
+                        onClick={() => setCart((v) => v.filter((x) => x.product !== c.product))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
                 {staleCart && (
                   <p className="warning" role="alert">
                     Revisa las cantidades: cambió el inventario de algún producto.
@@ -683,11 +696,8 @@ function App() {
                   </button>
                 </div>
                 <p className="hint">
-                  {catalog
-                    ? 'Al registrar la venta se descuenta el inventario.'
-                    : 'La suma libre registra dinero; no descuenta productos ni estima costos.'}
-                  <br />
-                  Tu venta abierta se conserva si recargas en este navegador.
+                  Al cobrar, se descuentan del inventario las piezas registradas. Tu venta abierta
+                  se conserva si recargas esta aplicación.
                 </p>
               </section>
               <div className="stack">
@@ -712,8 +722,19 @@ function App() {
                 </section>
                 {shortages.length > 0 && (
                   <section className="panel stock-alert">
-                    <h2>Hora de reponer</h2>
-                    <p>{shortages.length} productos con pocas existencias o agotados.</p>
+                    <div className="row">
+                      <h2>Revisar inventario</h2>
+                      <span className="pill low-stock">{shortages.length} productos</span>
+                    </div>
+                    <div className="row stock-alert-counts">
+                      <span>
+                        Agotados <b>{shortages.filter((product) => !product.stock).length}</b>
+                      </span>
+                      <span>
+                        Por agotarse{' '}
+                        <b>{shortages.filter((product) => product.stock > 0).length}</b>
+                      </span>
+                    </div>
                     <button
                       className="outline full"
                       onClick={() => {

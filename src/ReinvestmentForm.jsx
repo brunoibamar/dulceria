@@ -163,13 +163,13 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
 
       {!editing && (
         <div className="reinvestment-items-heading row">
-          <h3>Mercancía comprada</h3>
+          <h3>Productos de la compra</h3>
           <button
             type="button"
             className="outline"
             onClick={() => setLines((items) => [...items, newLine()])}
           >
-            ＋ Agregar producto
+            ＋ Agregar otro
           </button>
         </div>
       )}
@@ -206,77 +206,75 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
               </p>
             ) : (
               <>
-                <div className="segments" role="group" aria-label={`Tipo de producto ${index + 1}`}>
-                  <button
-                    type="button"
-                    aria-pressed={line.mode === 'existing'}
-                    className={line.mode === 'existing' ? 'selected' : ''}
-                    onClick={() => updateLine(index, { mode: 'existing', product: '', query: '' })}
-                  >
-                    Ya existe
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={line.mode === 'new'}
-                    className={line.mode === 'new' ? 'selected' : ''}
-                    onClick={() => updateLine(index, { mode: 'new', product: '', query: '' })}
-                  >
-                    Nuevo
-                  </button>
-                </div>
-                {line.mode === 'existing' ? (
-                  <>
-                    <label>
-                      Buscar producto
-                      <input
-                        type="search"
-                        value={line.query}
-                        onChange={(event) =>
-                          updateLine(index, { query: event.target.value, product: '' })
+                <label>
+                  Buscar producto
+                  <input
+                    type="search"
+                    value={line.query}
+                    onChange={(event) =>
+                      updateLine(index, {
+                        query: event.target.value,
+                        product: '',
+                        mode: 'existing',
+                      })
+                    }
+                    placeholder="Escribe el nombre del producto"
+                  />
+                </label>
+                {line.product && (
+                  <p className="selected-product">
+                    Seleccionado: {line.product.name} · {line.product.stock} disponibles
+                  </p>
+                )}
+                {!line.product && matching.length > 0 && (
+                  <div className="reinvestment-matches">
+                    {matching.map((product) => (
+                      <button
+                        type="button"
+                        key={product.id}
+                        disabled={allocations.some(
+                          (entry, i) => i !== index && entry.product?.id === product.id
+                        )}
+                        onClick={() =>
+                          updateLine(index, {
+                            mode: 'existing',
+                            product: product.id,
+                            query: product.name,
+                          })
                         }
-                        placeholder="Escribe el nombre"
-                      />
-                    </label>
-                    {line.product && (
-                      <p className="selected-product">Elegido: {line.product.name}</p>
-                    )}
-                    {matching.length > 0 && (
-                      <div className="reinvestment-matches">
-                        {matching.map((product) => (
-                          <button
-                            type="button"
-                            key={product.id}
-                            disabled={allocations.some(
-                              (entry, i) => i !== index && entry.product?.id === product.id
-                            )}
-                            onClick={() =>
-                              updateLine(index, { product: product.id, query: product.name })
-                            }
-                          >
-                            <span>{product.name}</span>
-                            <small>
-                              {product.stock} disponibles · costo {money(product.cost ?? 0)}
-                            </small>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {!line.product && line.query && !matching.length && (
-                      <small>No coincide. Si es nuevo, cambia a “Nuevo”.</small>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      Nombre del producto nuevo
-                      <input
-                        maxLength={80}
-                        value={line.query}
-                        onChange={(event) => updateLine(index, { query: event.target.value })}
-                        placeholder="Ej. Kinder Bueno"
-                        required
-                      />
-                    </label>
+                      >
+                        <span>{product.name}</span>
+                        <small>
+                          {product.stock} disponibles · precio {money(product.price)}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {!line.product &&
+                  line.query.trim() &&
+                  !products.some((product) => normalize(product.name) === normalize(line.query)) &&
+                  line.mode !== 'new' && (
+                    <button
+                      type="button"
+                      className="outline full add-new-product"
+                      onClick={() => updateLine(index, { mode: 'new' })}
+                    >
+                      ＋ Añadir “{line.query.trim()}” como producto nuevo
+                    </button>
+                  )}
+                {line.mode === 'new' && !line.product && (
+                  <div className="new-product-inline">
+                    <div className="row">
+                      <b>Producto nuevo</b>
+                      <button
+                        type="button"
+                        className="textbutton"
+                        onClick={() => updateLine(index, { mode: 'existing' })}
+                      >
+                        Elegir existente
+                      </button>
+                    </div>
                     <label>
                       Precio de venta por pieza ($)
                       <input
@@ -289,7 +287,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                         required
                       />
                     </label>
-                  </>
+                  </div>
                 )}
               </>
             )}

@@ -43,12 +43,23 @@ export default function Finance({ data, busy, onOpen, onGo }) {
     .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))[0];
   return (
     <>
+      <div className="finance-overview">
+        <section className="panel finance-metric">
+          <small>GANANCIA PENDIENTE DE RETIRO</small>
+          <strong className="mint">{money(summary.available)}</strong>
+        </section>
+        <section className="panel finance-metric">
+          <small>DINERO REGISTRADO EN CAJA</small>
+          <strong>{currentFunds === null ? 'Sin conteo' : money(currentFunds)}</strong>
+          <span>Efectivo + transferencia</span>
+        </section>
+        <section className="panel finance-metric">
+          <small>LIBRE PARA REINVERTIR</small>
+          <strong className="mint">{investable === null ? 'Sin conteo' : money(investable)}</strong>
+        </section>
+      </div>
       <section className="banner finance-balance">
-        <div>
-          <small>APARTADO PARA MÍ · GANANCIA ACUMULADA</small>
-          <h2 className="big mint">{money(summary.available)}</h2>
-          <p>Ganancia cobrada y acumulada. La reinversión no reduce este apartado.</p>
-        </div>
+        <p>Tu ganancia se acumula hasta que registres un retiro para ti.</p>
         <button
           className="green"
           disabled={busy || !summary.available}
@@ -75,9 +86,8 @@ export default function Finance({ data, busy, onOpen, onGo }) {
       </section>
       <div className="cards">
         <section className="panel investment-balance">
-          <small>DINERO LÍQUIDO DISPONIBLE PARA INVERTIR</small>
-          <h2 className="big mint">{investable === null ? 'Sin conteo' : money(investable)}</h2>
-          <p>Registra aquí la compra y la app actualizará las existencias.</p>
+          <h2>Reinversión de mercancía</h2>
+          <p>Registra la compra aquí y el inventario se actualizará automáticamente.</p>
           {ownerFundsShortfall > 0 && (
             <p className="warning">
               El apartado para ti supera el dinero contado por {money(ownerFundsShortfall)}. No hay
@@ -88,7 +98,7 @@ export default function Finance({ data, busy, onOpen, onGo }) {
             <p className="hint">Un conteo de caja permite estimar mejor cuánto queda libre.</p>
           )}
           <div className="row line">
-            <span>Reinvertido en mercancía</span>
+            <span>Total registrado como reinversión</span>
             <b>{money(summary.reinvested)}</b>
           </div>
           <button
