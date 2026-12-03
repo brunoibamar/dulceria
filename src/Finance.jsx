@@ -76,9 +76,7 @@ export default function Finance({ data, busy, onOpen, onGo }) {
       <div className="cards">
         <section className="panel investment-balance">
           <small>DINERO LÍQUIDO DISPONIBLE PARA INVERTIR</small>
-          <h2 className="big mint">
-            {investable === null ? 'Cuenta efectivo y tarjeta' : money(investable)}
-          </h2>
+          <h2 className="big mint">{investable === null ? 'Sin conteo' : money(investable)}</h2>
           <p>Registra aquí la compra y la app actualizará las existencias.</p>
           {ownerFundsShortfall > 0 && (
             <p className="warning">
