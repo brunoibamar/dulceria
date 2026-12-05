@@ -189,6 +189,7 @@ export function validateFinance(data, usedIds) {
           item.packages > 0 &&
           Number.isSafeInteger(item.piecesPerPackage) &&
           item.piecesPerPackage > 0 &&
+          (item.purchaseUnit === undefined || ['pieces', 'packages'].includes(item.purchaseUnit)) &&
           item.qty === item.packages * item.piecesPerPackage &&
           Number.isSafeInteger(item.total) &&
           item.total > 0 &&

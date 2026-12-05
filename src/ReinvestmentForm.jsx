@@ -6,6 +6,7 @@ const newLine = () => ({
   mode: 'existing',
   product: '',
   query: '',
+  purchaseUnit: 'pieces',
   packages: '1',
   piecesPerPackage: '1',
   total: '',
@@ -14,13 +15,12 @@ const newLine = () => ({
 });
 
 function lineQuantity(line) {
-  const packages = Number(line.packages),
-    pieces = Number(line.piecesPerPackage);
-  return Number.isSafeInteger(packages) &&
-    packages > 0 &&
-    Number.isSafeInteger(pieces) &&
-    pieces > 0
-    ? packages * pieces
+  const quantity = Number(line.packages),
+    piecesPerPackage = Number(line.piecesPerPackage);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) return 0;
+  if (line.purchaseUnit === 'pieces') return quantity;
+  return Number.isSafeInteger(piecesPerPackage) && piecesPerPackage > 0
+    ? quantity * piecesPerPackage
     : 0;
 }
 
@@ -38,6 +38,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
           mode: 'existing',
           product: item.product,
           query: item.name,
+          purchaseUnit: item.purchaseUnit || 'packages',
           packages: String(item.packages),
           piecesPerPackage: String(item.piecesPerPackage),
           total: (item.total / 100).toFixed(2),
@@ -106,6 +107,15 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...changes } : line)));
   }
 
+  function changePurchaseUnit(index, line, purchaseUnit) {
+    const quantity = lineQuantity(line) || 1;
+    updateLine(index, {
+      purchaseUnit,
+      packages: String(quantity),
+      piecesPerPackage: '1',
+    });
+  }
+
   function submit(event) {
     event.preventDefault();
     if (!valid || !reviewed) return;
@@ -118,8 +128,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         product: line.product?.id || '',
         name: line.name,
         salePrice: line.salePrice,
+        purchaseUnit: line.purchaseUnit,
         packages: Number(line.packages),
-        piecesPerPackage: Number(line.piecesPerPackage),
+        piecesPerPackage: line.purchaseUnit === 'pieces' ? 1 : Number(line.piecesPerPackage),
         quantity: line.quantity,
         total: line.lineTotal,
         unitCost: line.unitCost,
@@ -292,9 +303,31 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
               </>
             )}
 
-            <div className="formgrid">
+            <div
+              className="segments purchase-unit"
+              role="group"
+              aria-label="Cómo compraste el producto"
+            >
+              <button
+                type="button"
+                aria-pressed={line.purchaseUnit === 'pieces'}
+                className={line.purchaseUnit === 'pieces' ? 'selected' : ''}
+                onClick={() => changePurchaseUnit(index, line, 'pieces')}
+              >
+                Piezas sueltas
+              </button>
+              <button
+                type="button"
+                aria-pressed={line.purchaseUnit === 'packages'}
+                className={line.purchaseUnit === 'packages' ? 'selected' : ''}
+                onClick={() => changePurchaseUnit(index, line, 'packages')}
+              >
+                Caja o paquete
+              </button>
+            </div>
+            {line.purchaseUnit === 'pieces' ? (
               <label>
-                Cajas o paquetes
+                Cantidad de piezas
                 <input
                   type="number"
                   inputMode="numeric"
@@ -305,19 +338,36 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   required
                 />
               </label>
-              <label>
-                Piezas por caja
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  step="1"
-                  value={line.piecesPerPackage}
-                  onChange={(event) => updateLine(index, { piecesPerPackage: event.target.value })}
-                  required
-                />
-              </label>
-            </div>
+            ) : (
+              <div className="formgrid">
+                <label>
+                  Cajas o paquetes
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    value={line.packages}
+                    onChange={(event) => updateLine(index, { packages: event.target.value })}
+                    required
+                  />
+                </label>
+                <label>
+                  Piezas por caja o paquete
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    value={line.piecesPerPackage}
+                    onChange={(event) =>
+                      updateLine(index, { piecesPerPackage: event.target.value })
+                    }
+                    required
+                  />
+                </label>
+              </div>
+            )}
             <label>
               Costo total de este producto ($)
               <input
@@ -371,8 +421,8 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         )}
         {available !== null && total > available && (
           <p className="warning">
-            La compra supera lo disponible contado por {money(total - available)}. Verifica el
-            monto.
+            El total supera en {money(total - available)} el disponible calculado. Si pagaste con
+            dinero adicional, puedes continuar; esta advertencia no impide guardar la reinversión.
           </p>
         )}
       </section>

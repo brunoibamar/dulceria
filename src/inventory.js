@@ -46,7 +46,8 @@ function prepareItems(data, items, { editing = false } = {}) {
       quantity < 1 ||
       !Number.isSafeInteger(item.total) ||
       item.total <= 0 ||
-      item.total > MAX_AMOUNT
+      item.total > MAX_AMOUNT ||
+      (item.purchaseUnit !== undefined && !['pieces', 'packages'].includes(item.purchaseUnit))
     )
       throw Error('Revisa cajas, piezas y costo de cada producto.');
     lineIds.add(item.lineId);
@@ -90,13 +91,17 @@ function prepareItems(data, items, { editing = false } = {}) {
       product: product.id,
       delta: quantity,
       at: new Date().toISOString(),
-      note: `Reinversión: ${item.packages} caja(s) · ${item.piecesPerPackage} piezas por caja`,
+      note:
+        item.purchaseUnit === 'pieces'
+          ? `Reinversión: ${quantity} pieza(s) suelta(s)`
+          : `Reinversión: ${item.packages} caja(s) · ${item.piecesPerPackage} piezas por caja`,
     });
     return {
       lineId: item.lineId,
       product: product.id,
       name: product.name,
       qty: quantity,
+      purchaseUnit: item.purchaseUnit || 'packages',
       packages: item.packages,
       piecesPerPackage: item.piecesPerPackage,
       total: item.total,
@@ -176,7 +181,8 @@ export function correctReinvestment(data, { movementId, total, items }) {
       quantity < 1 ||
       !Number.isSafeInteger(item.total) ||
       item.total <= 0 ||
-      item.total > MAX_AMOUNT
+      item.total > MAX_AMOUNT ||
+      (item.purchaseUnit !== undefined && !['pieces', 'packages'].includes(item.purchaseUnit))
     )
       throw Error('Revisa cajas, piezas y costo de cada producto.');
     if (product.stock + delta < 0)
@@ -204,6 +210,7 @@ export function correctReinvestment(data, { movementId, total, items }) {
       ...oldItem,
       name: product.name,
       qty: quantity,
+      purchaseUnit: item.purchaseUnit || oldItem.purchaseUnit || 'packages',
       packages: item.packages,
       piecesPerPackage: item.piecesPerPackage,
       total: item.total,

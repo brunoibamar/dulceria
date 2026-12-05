@@ -217,7 +217,9 @@ export default function Finance({ data, busy, onOpen, onGo }) {
               {entry.items?.map((i) => (
                 <p key={i.product}>
                   {entry.purchaseVersion === 1
-                    ? `${i.name} · ${i.packages} caja(s) × ${i.piecesPerPackage} = ${i.qty} piezas · ${money(i.total)} · costo/pieza ${money(i.cost)}`
+                    ? i.purchaseUnit === 'pieces'
+                      ? `${i.name} · ${i.qty} piezas sueltas · ${money(i.total)} · costo/pieza ${money(i.cost)}`
+                      : `${i.name} · ${i.packages} caja(s) × ${i.piecesPerPackage} = ${i.qty} piezas · ${money(i.total)} · costo/pieza ${money(i.cost)}`
                     : `${i.name} × ${i.qty} · costo ${money(i.cost * i.qty)}`}
                 </p>
               ))}
