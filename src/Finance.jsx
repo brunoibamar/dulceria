@@ -59,7 +59,10 @@ export default function Finance({ data, busy, onOpen, onGo }) {
         </section>
       </div>
       <section className="banner finance-balance">
-        <p>Tu ganancia se acumula hasta que registres un retiro para ti.</p>
+        <p>
+          Tu ganancia se acumula hasta que registres un retiro para ti. El consumo personal ya se
+          descuenta al costo de compra.
+        </p>
         <button
           className="green"
           disabled={busy || !summary.available}
@@ -68,6 +71,33 @@ export default function Finance({ data, busy, onOpen, onGo }) {
           Retirar para mi Economía
         </button>
       </section>
+      <details className="panel finance-calculation owner-profit-breakdown">
+        <summary>Ver cálculo de ganancia pendiente</summary>
+        <div className="row line">
+          <span>Ganancia cobrada de tus ventas</span>
+          <b>{money(summary.collectedProfit)}</b>
+        </div>
+        <div className="row line">
+          <span>Menos gastos del negocio</span>
+          <b>−{money(summary.expenses)}</b>
+        </div>
+        <div className="row line">
+          <span>Menos retiros para ti</span>
+          <b>−{money(summary.withdrawn)}</b>
+        </div>
+        <div className="row line">
+          <span>Menos consumo personal (al costo)</span>
+          <b>−{money(summary.personalConsumption)}</b>
+        </div>
+        <div className="row account-charge-total">
+          <strong>Ganancia pendiente de retiro</strong>
+          <strong>{money(summary.available)}</strong>
+        </div>
+        <p>
+          Registrar consumo descuenta su costo de esta ganancia y del inventario. No borra ventas,
+          ni modifica la ganancia bruta histórica.
+        </p>
+      </details>
       <section className="panel consumption-shortcut">
         <span className="consumption-icon" aria-hidden="true">
           ◇
