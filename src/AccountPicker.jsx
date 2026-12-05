@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { money, normalize } from './domain.js';
 
-export default function AccountPicker({ people, balances, value, onChange, busy }) {
+export default function AccountPicker({ people, balances, value, onChange, busy, amount = 0 }) {
   const [query, setQuery] = useState('');
   const matches = people
     .filter((person) => normalize(`${person.name} ${person.phone}`).includes(normalize(query)))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const selected = people.find((person) => person.id === value);
+  const balance = selected ? balances.get(selected.id) || 0 : 0,
+    projected = balance + amount;
 
   return (
     <section className="account-picker" aria-label="Seleccionar cuenta de cliente">
@@ -22,20 +24,42 @@ export default function AccountPicker({ people, balances, value, onChange, busy 
       </label>
       <input type="hidden" name="person" value={value} required />
       {selected && (
-        <p className="account-selection" aria-live="polite">
-          <span className="account-avatar">{selected.name.slice(0, 2).toUpperCase()}</span>
-          <span>
-            <b>{selected.name}</b>
-            <small>
-              {balances.get(selected.id) > 0
-                ? `Debe ${money(balances.get(selected.id))}`
-                : balances.get(selected.id) < 0
-                  ? `A favor ${money(-balances.get(selected.id))}`
-                  : 'Al corriente'}
-            </small>
-          </span>
-          <span className="account-selected-label">Seleccionada</span>
-        </p>
+        <>
+          <p className="account-selection" aria-live="polite">
+            <span className="account-avatar">{selected.name.slice(0, 2).toUpperCase()}</span>
+            <span>
+              <b>{selected.name}</b>
+              <small>
+                {balances.get(selected.id) > 0
+                  ? `Debe ${money(balances.get(selected.id))}`
+                  : balances.get(selected.id) < 0
+                    ? `A favor ${money(-balances.get(selected.id))}`
+                    : 'Al corriente'}
+              </small>
+            </span>
+            <span className="account-selected-label">Seleccionada</span>
+          </p>
+          <section className="account-charge-preview" aria-live="polite">
+            <div className="row">
+              <span>{balance < 0 ? 'Saldo a favor anterior' : 'Saldo que debe'}</span>
+              <b>{money(Math.abs(balance))}</b>
+            </div>
+            <div className="row">
+              <span>Nuevo cargo</span>
+              <b>{money(amount)}</b>
+            </div>
+            <div className="row account-charge-total">
+              <span>
+                {projected > 0
+                  ? 'Total que deberá'
+                  : projected < 0
+                    ? 'Saldo a favor después de esta compra'
+                    : 'Quedará al corriente'}
+              </span>
+              <b>{money(Math.abs(projected))}</b>
+            </div>
+          </section>
+        </>
       )}
       <div className="account-results" role="listbox" aria-label="Cuentas disponibles">
         {matches.map((person) => {

@@ -1723,6 +1723,71 @@ summary:focus-visible {
   padding: 14px 8px;
   text-align: center;
 }
+.account-charge-preview {
+  display: grid;
+  gap: 8px;
+  margin: -6px 0 14px;
+  padding: 13px;
+  border: 1px solid #b597ff38;
+  border-radius: 14px;
+  background: #100b1d55;
+}
+.account-charge-total {
+  padding-top: 9px;
+  border-top: 1px solid #ffffff18;
+  color: #ef9bd1;
+}
+.consumption-picker {
+  margin: 14px 0;
+}
+.consumption-selection,
+.consumption-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #27d6ac42;
+  border-radius: 14px;
+  background: #27d6ac0c;
+  text-align: left;
+}
+.consumption-selection > span:nth-child(2),
+.consumption-option-name {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.consumption-option-name b {
+  overflow-wrap: anywhere;
+}
+.consumption-option-name small,
+.consumption-selection small {
+  font-size: 11px;
+}
+.consumption-option {
+  min-height: 62px;
+  border-color: #ffffff0b;
+  background: #ffffff06;
+}
+.consumption-option.selected {
+  border-color: #b478f5aa;
+  background: linear-gradient(100deg, #9845e22e, #ea349c20);
+  box-shadow: 0 0 0 2px #a75bf322;
+}
+.consumption-results {
+  display: grid;
+  gap: 8px;
+  max-height: min(38dvh, 340px);
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #b597ff38;
+  border-radius: 16px;
+  background: #100b1d66;
+  overscroll-behavior: contain;
+}
 .app-header {
   gap: 14px;
   margin-bottom: 18px;

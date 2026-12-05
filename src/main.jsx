@@ -1472,6 +1472,7 @@ function App() {
                     value={chargePerson}
                     onChange={setChargePerson}
                     busy={busy}
+                    amount={total}
                   />
                   {!activePeople.length && (
                     <p>Crea una persona en Deudores. Tu venta abierta se conservará.</p>
