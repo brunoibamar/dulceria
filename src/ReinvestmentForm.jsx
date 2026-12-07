@@ -11,6 +11,7 @@ const newLine = () => ({
   piecesPerPackage: '1',
   total: '',
   salePrice: '',
+  salePriceTouched: false,
   updateCost: true,
 });
 
@@ -22,6 +23,17 @@ function lineQuantity(line) {
   return Number.isSafeInteger(piecesPerPackage) && piecesPerPackage > 0
     ? quantity * piecesPerPackage
     : 0;
+}
+
+function suggestedSalePrice(line) {
+  const quantity = lineQuantity(line);
+  if (!quantity) return 0;
+  try {
+    const unitCost = Math.round(cents(line.total) / quantity);
+    return unitCost > 0 ? Math.ceil(unitCost / 100) * 100 : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export default function ReinvestmentForm({ data, available, busy, movement, onConfirm }) {
@@ -104,7 +116,20 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
 
   function updateLine(index, changes) {
     setReviewed(false);
-    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...changes } : line)));
+    setLines((current) =>
+      current.map((line, i) => {
+        if (i !== index) return line;
+        const next = { ...line, ...changes };
+        const costOrQuantityChanged =
+          changes.mode === 'new' ||
+          ['total', 'packages', 'piecesPerPackage', 'purchaseUnit'].some((key) => key in changes);
+        if (next.mode === 'new' && !next.salePriceTouched && costOrQuantityChanged) {
+          const suggestion = suggestedSalePrice(next);
+          next.salePrice = suggestion ? String(suggestion / 100) : '';
+        }
+        return next;
+      })
+    );
   }
 
   function changePurchaseUnit(index, line, purchaseUnit) {
@@ -186,6 +211,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
       )}
 
       {allocations.map((line, index) => {
+        const saleSuggestion = suggestedSalePrice(line);
         const matching = line.query.trim()
           ? products
               .filter((product) => normalize(product.name).includes(normalize(line.query)))
@@ -274,32 +300,6 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                       ＋ Añadir “{line.query.trim()}” como producto nuevo
                     </button>
                   )}
-                {line.mode === 'new' && !line.product && (
-                  <div className="new-product-inline">
-                    <div className="row">
-                      <b>Producto nuevo</b>
-                      <button
-                        type="button"
-                        className="textbutton"
-                        onClick={() => updateLine(index, { mode: 'existing' })}
-                      >
-                        Elegir existente
-                      </button>
-                    </div>
-                    <label>
-                      Precio de venta por pieza ($)
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min="0.01"
-                        step="0.01"
-                        value={line.salePrice}
-                        onChange={(event) => updateLine(index, { salePrice: event.target.value })}
-                        required
-                      />
-                    </label>
-                  </div>
-                )}
               </>
             )}
 
@@ -384,6 +384,61 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
               <span>{line.quantity || 0} piezas · costo aproximado por pieza</span>
               <b>{line.quantity ? money(line.unitCost) : '—'}</b>
             </div>
+            {!editing && line.mode === 'new' && !line.product && (
+              <div className="new-product-inline">
+                <div className="row">
+                  <b>Producto nuevo</b>
+                  <button
+                    type="button"
+                    className="textbutton"
+                    onClick={() => updateLine(index, { mode: 'existing' })}
+                  >
+                    Elegir existente
+                  </button>
+                </div>
+                <label>
+                  Precio de venta por pieza ($)
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    step="0.01"
+                    autoComplete="off"
+                    value={line.salePrice}
+                    onChange={(event) =>
+                      updateLine(index, {
+                        salePrice: event.target.value,
+                        salePriceTouched: true,
+                      })
+                    }
+                    required
+                  />
+                </label>
+                <div className="row line">
+                  <span>
+                    Sugerido por pieza
+                    {line.quantity && line.lineTotal
+                      ? ` · costo ${money(line.unitCost)} redondeado al peso`
+                      : ''}
+                  </span>
+                  <b>{saleSuggestion ? money(saleSuggestion) : '—'}</b>
+                </div>
+                {line.salePriceTouched && saleSuggestion > 0 && (
+                  <button
+                    type="button"
+                    className="textbutton"
+                    onClick={() =>
+                      updateLine(index, {
+                        salePrice: String(saleSuggestion / 100),
+                        salePriceTouched: false,
+                      })
+                    }
+                  >
+                    Usar precio sugerido
+                  </button>
+                )}
+              </div>
+            )}
             {!editing && line.mode === 'existing' && line.product && (
               <label className="checkline">
                 <input
