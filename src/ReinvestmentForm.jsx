@@ -329,10 +329,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
               <label>
                 Cantidad de piezas
                 <input
-                  type="number"
+                  type="text"
                   inputMode="numeric"
-                  min="1"
-                  step="1"
+                  pattern="[0-9]*"
+                  autoComplete="off"
                   value={line.packages}
                   onChange={(event) => updateLine(index, { packages: event.target.value })}
                   required
@@ -343,10 +343,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 <label>
                   Cajas o paquetes
                   <input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min="1"
-                    step="1"
+                    pattern="[0-9]*"
+                    autoComplete="off"
                     value={line.packages}
                     onChange={(event) => updateLine(index, { packages: event.target.value })}
                     required
@@ -355,10 +355,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 <label>
                   Piezas por caja o paquete
                   <input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min="1"
-                    step="1"
+                    pattern="[0-9]*"
+                    autoComplete="off"
                     value={line.piecesPerPackage}
                     onChange={(event) =>
                       updateLine(index, { piecesPerPackage: event.target.value })
