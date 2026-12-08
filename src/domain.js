@@ -361,7 +361,8 @@ export function validate(d) {
       !integer(p.stock) ||
       !validCost(p) ||
       !archived(p) ||
-      (p.lowStock !== undefined && !integer(p.lowStock))
+      (p.lowStock !== undefined && !integer(p.lowStock)) ||
+      (p.packageSize !== undefined && (!Number.isSafeInteger(p.packageSize) || p.packageSize < 1))
     )
       throw Error('Producto inválido.');
   }

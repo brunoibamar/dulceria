@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { cents, money, normalize, uid } from './domain.js';
-import { pricing } from './pricing.js';
+import { cents, MAX_AMOUNT, money, normalize, uid } from './domain.js';
 
 const newLine = () => ({
   lineId: uid(),
@@ -27,14 +26,38 @@ function lineQuantity(line) {
     : 0;
 }
 
+function rememberedPackageSize(data, productId) {
+  const saved = data.products.find((product) => product.id === productId)?.packageSize;
+  if (Number.isSafeInteger(saved) && saved > 1) return saved;
+  const purchases = (data.finance?.movements || []).flatMap((movement) =>
+    (movement.items || [])
+      .filter(
+        (item) =>
+          item.product === productId &&
+          item.purchaseUnit === 'packages' &&
+          Number.isSafeInteger(item.piecesPerPackage) &&
+          item.piecesPerPackage > 1
+      )
+      .map((item) => ({ at: movement.at, size: item.piecesPerPackage }))
+  );
+  purchases.sort((a, b) => b.at.localeCompare(a.at));
+  return purchases[0]?.size || 0;
+}
+
 function suggestedSalePrice(line) {
   const quantity = lineQuantity(line);
   if (!quantity) return 0;
   try {
     const unitCost = Math.round(cents(line.total) / quantity);
     if (!unitCost) return 0;
-    return pricing({ mode: 'unit', unit: (unitCost / 100).toFixed(2), margin: line.saleMargin })
-      .suggested;
+    const margin = Number(String(line.saleMargin).replace(',', '.'));
+    if (!Number.isFinite(margin) || margin < 0 || margin > 1000) return 0;
+    const scale = 100_000_000n,
+      marginScaled = BigInt(Math.round(margin * 1_000_000)),
+      suggested =
+        (BigInt(unitCost) * (scale + marginScaled) + scale - 1n) / scale,
+      result = Number(suggested);
+    return Number.isSafeInteger(result) && result <= MAX_AMOUNT ? result : 0;
   } catch {
     return 0;
   }
@@ -142,8 +165,8 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
     const quantity = lineQuantity(line) || 1;
     updateLine(index, {
       purchaseUnit,
-      packages: String(quantity),
-      piecesPerPackage: '1',
+      packages: purchaseUnit === 'packages' ? '1' : String(quantity),
+      piecesPerPackage: purchaseUnit === 'packages' ? String(quantity) : '1',
     });
   }
 
@@ -279,11 +302,17 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                           (entry, i) => i !== index && entry.product?.id === product.id
                         )}
                         onClick={() =>
-                          updateLine(index, {
-                            mode: 'existing',
-                            product: product.id,
-                            query: product.name,
-                          })
+                          (() => {
+                            const packSize = rememberedPackageSize(data, product.id);
+                            updateLine(index, {
+                              mode: 'existing',
+                              product: product.id,
+                              query: product.name,
+                              purchaseUnit: packSize ? 'packages' : 'pieces',
+                              packages: '1',
+                              piecesPerPackage: String(packSize || 1),
+                            });
+                          })()
                         }
                       >
                         <span>{product.name}</span>
@@ -303,7 +332,8 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                       className="outline full add-new-product"
                       onClick={() => updateLine(index, { mode: 'new' })}
                     >
-                      ＋ Añadir “{line.query.trim()}” como producto nuevo
+                      ＋ Configurar “{line.query.trim()}” como producto nuevo
+                      <small>Se abrirán los campos de costo y precio de venta.</small>
                     </button>
                   )}
               </>
@@ -426,7 +456,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   />
                 </label>
                 <label>
-                  Margen deseado sobre la venta (%)
+                  Ganancia deseada sobre el costo (%)
                   <input
                     type="text"
                     inputMode="decimal"
@@ -436,13 +466,13 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     onChange={(event) => updateLine(index, { saleMargin: event.target.value })}
                     required
                   />
-                  <small>El sugerido se calcula para dejar este porcentaje antes de gastos.</small>
+                  <small>Inicia en 30%. El precio sugerido añade este porcentaje al costo por pieza.</small>
                 </label>
                 <div className="row line">
                   <span>
                     Precio sugerido por pieza
                     {line.quantity && line.lineTotal
-                      ? ` · costo ${money(line.unitCost)} con margen de ${line.saleMargin}%`
+                      ? ` · costo ${money(line.unitCost)} + ${line.saleMargin}%`
                       : ''}
                   </span>
                   <b>{saleSuggestion ? money(saleSuggestion) : '—'}</b>

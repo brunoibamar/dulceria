@@ -77,6 +77,7 @@ function prepareItems(data, items, { editing = false } = {}) {
       throw Error(`No se pueden agregar tantas piezas de ${product.name}.`);
     const unitCost = Math.round(item.total / quantity),
       updateCost = item.mode === 'new' && !editing ? true : !!item.updateCost;
+    if (item.purchaseUnit === 'packages') product.packageSize = item.piecesPerPackage;
     const priorCost =
       editing && item.previousCost !== undefined
         ? { cost: item.previousCost, status: item.previousCostStatus }
@@ -185,6 +186,7 @@ export function correctReinvestment(data, { movementId, total, items }) {
       (item.purchaseUnit !== undefined && !['pieces', 'packages'].includes(item.purchaseUnit))
     )
       throw Error('Revisa cajas, piezas y costo de cada producto.');
+    if (item.purchaseUnit === 'packages') product.packageSize = item.piecesPerPackage;
     if (product.stock + delta < 0)
       throw Error(
         `No se puede reducir ${product.name}; parte de esa compra ya no está en existencias.`
