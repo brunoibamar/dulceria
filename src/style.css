@@ -1823,6 +1823,31 @@ summary:focus-visible {
 .reinvestment-line > .row:first-child {
   margin-bottom: 8px;
 }
+.reinvestment-line-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  border: 1px solid #b597ff36;
+  border-radius: 13px;
+  background: #100b1d70;
+}
+.reinvestment-line-compact > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.reinvestment-line-compact small {
+  color: #b8a9c7;
+  line-height: 1.45;
+}
+.reinvestment-line-compact .compact-add-product {
+  grid-column: 1 / -1;
+}
+.reinvestment-line .confirm-reinvestment-line {
+  margin-top: 12px;
+}
 .reinvestment-line label {
   margin: 12px 0;
 }

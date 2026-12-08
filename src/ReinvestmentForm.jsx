@@ -161,7 +161,11 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
     setLines((current) =>
       current.map((line, i) => {
         if (i !== index) return line;
-        const next = { ...line, ...changes };
+        const next = {
+          ...line,
+          ...changes,
+          confirmed: 'confirmed' in changes ? changes.confirmed : false,
+        };
         const costOrQuantityChanged =
           changes.mode === 'new' ||
           [
@@ -268,6 +272,29 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
 
       {allocations.map((line, index) => {
         const saleSuggestion = suggestedSalePrice(line);
+        const lineReady =
+          !allocations.some(
+            (entry, otherIndex) =>
+              otherIndex !== index &&
+              (line.mode === 'new'
+                ? normalize(entry.name) === normalize(line.name)
+                : entry.product?.id === line.product?.id)
+          ) &&
+          line.quantity > 0 &&
+          line.lineTotal > 0 &&
+          (line.mode === 'new'
+            ? line.name &&
+              line.salePriceCents > 0 &&
+              /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput) &&
+              !products.some((product) => normalize(product.name) === normalize(line.name))
+            : !!line.product &&
+              (line.salePriceAction !== 'change' ||
+                (line.salePriceCents > 0 &&
+                  /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput))));
+        const salePriceForSummary =
+          line.mode === 'new' || line.salePriceAction === 'change'
+            ? line.salePriceCents
+            : line.product?.price || 0;
         const matching = line.query.trim()
           ? products
               .filter((product) => normalize(product.name).includes(normalize(line.query)))
@@ -292,6 +319,37 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 </button>
               )}
             </div>
+            {!editing && line.confirmed ? (
+              <div className="reinvestment-line-compact">
+                <div>
+                  <b>{line.name || `Producto ${index + 1}`}</b>
+                  <small>
+                    {line.purchaseUnit === 'packages'
+                      ? `${line.packages} paquete(s) × ${line.piecesPerPackage} piezas · `
+                      : ''}
+                    {line.quantity} piezas · compra {money(line.lineTotal)} · venta por pieza{' '}
+                    {money(salePriceForSummary)}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="textbutton"
+                  onClick={() => updateLine(index, { confirmed: false })}
+                >
+                  Editar
+                </button>
+                {index === allocations.length - 1 && (
+                  <button
+                    type="button"
+                    className="outline full compact-add-product"
+                    onClick={() => setLines((items) => [...items, newLine()])}
+                  >
+                    ＋ Agregar otro producto
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
             {editing ? (
               <p className="selected-product">
                 {line.product?.name || movement.items[index]?.name} · {line.product?.stock ?? 0}{' '}
@@ -320,6 +378,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                         total: '',
                         salePrice: '',
                         salePriceTouched: false,
+                        salePriceAction: 'keep',
                         saleMargin: '30',
                       });
                     }}
@@ -646,6 +705,17 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   </>
                 )}
               </div>
+            )}
+            {!editing && lineReady && (
+              <button
+                type="button"
+                className="outline full confirm-reinvestment-line"
+                onClick={() => updateLine(index, { confirmed: true })}
+              >
+                Confirmar producto
+              </button>
+            )}
+              </>
             )}
           </section>
         );
