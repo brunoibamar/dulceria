@@ -105,10 +105,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
     const product = data.products.find((candidate) => candidate.id === line.product);
     const quantity = lineQuantity(line);
     let lineTotal = 0,
-      salePrice = 0;
+      salePriceCents = 0;
     try {
       lineTotal = cents(line.total);
-      if (line.mode === 'new') salePrice = cents(line.salePrice);
+      if (line.mode === 'new') salePriceCents = cents(line.salePrice);
     } catch {}
     const name = line.mode === 'new' ? line.query.trim() : product?.name || '';
     return {
@@ -118,7 +118,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
       quantity,
       lineTotal,
       salePriceInput: line.salePrice,
-      salePrice,
+      salePriceCents,
       unitCost: quantity ? Math.round(lineTotal / quantity) : 0,
     };
   });
@@ -145,7 +145,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         line.lineTotal > 0 &&
         (line.mode === 'new'
           ? line.name &&
-            line.salePrice > 0 &&
+            line.salePriceCents > 0 &&
             /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput) &&
             !products.some((p) => normalize(p.name) === normalize(line.name))
           : !!line.product)
@@ -191,7 +191,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         mode: editing ? 'existing' : line.mode,
         product: line.product?.id || '',
         name: line.name,
-        salePrice: line.salePrice,
+        salePrice: line.salePriceCents,
         purchaseUnit: line.purchaseUnit,
         packages: Number(line.packages),
         piecesPerPackage: line.purchaseUnit === 'pieces' ? 1 : Number(line.piecesPerPackage),
