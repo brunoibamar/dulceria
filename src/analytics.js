@@ -37,7 +37,7 @@ export function historyOf(data) {
       ...p,
       total: p.amount,
       label: names.get(p.person),
-      kind: 'Abono',
+      kind: p.kind === 'credit' ? 'Saldo a favor' : 'Abono',
     })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 }

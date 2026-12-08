@@ -10,19 +10,23 @@ export default function HistoryList({ entries, products, limit = 20, onVoid }) {
       {entries.slice(0, count).map((s) => (
         <details className="receipt" key={s.id}>
           <summary>
-            <span className={s.kind === 'Abono' ? 'dot greenbg' : 'dot'} />
+            <span className={['Abono', 'Saldo a favor'].includes(s.kind) ? 'dot greenbg' : 'dot'} />
             <span className="receipt-label">
               <b>{s.label || s.kind}</b>
               <small>
                 {s.voided ? 'Venta anulada' : s.kind} · {date(s.at)}
               </small>
             </span>
-            <strong className={s.kind === 'Abono' ? 'mint' : 'pink'}>{money(s.total)}</strong>
+            <strong className={['Abono', 'Saldo a favor'].includes(s.kind) ? 'mint' : 'pink'}>
+              {money(s.total)}
+            </strong>
             <span aria-hidden="true">⌄</span>
           </summary>
           <div className="receipt-body">
             <p>
-              {s.kind === 'Cargo'
+              {s.kind === 'Saldo a favor'
+                ? 'Dinero recibido y guardado en la cuenta para compras futuras'
+                : s.kind === 'Cargo'
                 ? 'Venta fiada'
                 : s.method === 'transfer'
                   ? 'Pago por transferencia'
@@ -46,13 +50,15 @@ export default function HistoryList({ entries, products, limit = 20, onVoid }) {
                 Recibido: {money(s.received)} · Cambio: {money(s.change)}
               </p>
             )}
-            {s.credit > 0 && <p>Saldo a favor guardado: {money(s.credit)}</p>}
+            {s.credit > 0 && s.kind !== 'Saldo a favor' && (
+              <p>Saldo a favor guardado: {money(s.credit)}</p>
+            )}
             {s.voided && (
               <p>
                 Anulada el {date(s.voided.at)} · {s.voided.note}
               </p>
             )}
-            {onVoid && s.kind !== 'Abono' && !s.voided && (
+            {onVoid && !['Abono', 'Saldo a favor'].includes(s.kind) && !s.voided && (
               <button className="outline" onClick={() => onVoid(s.id)}>
                 Anular venta
               </button>

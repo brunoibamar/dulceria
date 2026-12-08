@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { cents, money, normalize, uid } from './domain.js';
+import { pricing } from './pricing.js';
 
 const newLine = () => ({
   lineId: uid(),
@@ -12,6 +13,7 @@ const newLine = () => ({
   total: '',
   salePrice: '',
   salePriceTouched: false,
+  saleMargin: '30',
   updateCost: true,
 });
 
@@ -30,7 +32,9 @@ function suggestedSalePrice(line) {
   if (!quantity) return 0;
   try {
     const unitCost = Math.round(cents(line.total) / quantity);
-    return unitCost > 0 ? Math.ceil(unitCost / 100) * 100 : 0;
+    if (!unitCost) return 0;
+    return pricing({ mode: 'unit', unit: (unitCost / 100).toFixed(2), margin: line.saleMargin })
+      .suggested;
   } catch {
     return 0;
   }
@@ -122,10 +126,12 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         const next = { ...line, ...changes };
         const costOrQuantityChanged =
           changes.mode === 'new' ||
-          ['total', 'packages', 'piecesPerPackage', 'purchaseUnit'].some((key) => key in changes);
+          ['total', 'packages', 'piecesPerPackage', 'purchaseUnit', 'saleMargin'].some(
+            (key) => key in changes
+          );
         if (next.mode === 'new' && !next.salePriceTouched && costOrQuantityChanged) {
           const suggestion = suggestedSalePrice(next);
-          next.salePrice = suggestion ? String(suggestion / 100) : '';
+          next.salePrice = suggestion ? (suggestion / 100).toFixed(2) : '';
         }
         return next;
       })
@@ -339,34 +345,40 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 />
               </label>
             ) : (
-              <div className="formgrid">
-                <label>
-                  Cajas o paquetes
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    autoComplete="off"
-                    value={line.packages}
-                    onChange={(event) => updateLine(index, { packages: event.target.value })}
-                    required
-                  />
-                </label>
-                <label>
-                  Piezas por caja o paquete
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    autoComplete="off"
-                    value={line.piecesPerPackage}
-                    onChange={(event) =>
-                      updateLine(index, { piecesPerPackage: event.target.value })
-                    }
-                    required
-                  />
-                </label>
-              </div>
+              <>
+                <div className="formgrid">
+                  <label>
+                    Cajas o paquetes
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="off"
+                      value={line.packages}
+                      onChange={(event) => updateLine(index, { packages: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Piezas por caja o paquete
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="off"
+                      value={line.piecesPerPackage}
+                      onChange={(event) =>
+                        updateLine(index, { piecesPerPackage: event.target.value })
+                      }
+                      required
+                    />
+                  </label>
+                </div>
+                <p className="hint">
+                  Ejemplo: 1 paquete con 12 piezas = 1 en “Cajas o paquetes” y 12 en “Piezas por
+                  caja o paquete”.
+                </p>
+              </>
             )}
             <label>
               Costo total de este producto ($)
@@ -399,10 +411,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 <label>
                   Precio de venta por pieza ($)
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
+                    pattern="[0-9]+([.,][0-9]{1,2})?"
                     autoComplete="off"
                     value={line.salePrice}
                     onChange={(event) =>
@@ -414,11 +425,24 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     required
                   />
                 </label>
+                <label>
+                  Margen deseado sobre la venta (%)
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]+([.,][0-9]{1,6})?"
+                    autoComplete="off"
+                    value={line.saleMargin}
+                    onChange={(event) => updateLine(index, { saleMargin: event.target.value })}
+                    required
+                  />
+                  <small>El sugerido se calcula para dejar este porcentaje antes de gastos.</small>
+                </label>
                 <div className="row line">
                   <span>
-                    Sugerido por pieza
+                    Precio sugerido por pieza
                     {line.quantity && line.lineTotal
-                      ? ` · costo ${money(line.unitCost)} redondeado al peso`
+                      ? ` · costo ${money(line.unitCost)} con margen de ${line.saleMargin}%`
                       : ''}
                   </span>
                   <b>{saleSuggestion ? money(saleSuggestion) : '—'}</b>
@@ -435,6 +459,20 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     }
                   >
                     Usar precio sugerido
+                  </button>
+                )}
+                {saleSuggestion > 0 && !line.salePriceTouched && (
+                  <button
+                    type="button"
+                    className="textbutton"
+                    onClick={() =>
+                      updateLine(index, {
+                        salePrice: String(Math.ceil(saleSuggestion / 100)),
+                        salePriceTouched: true,
+                      })
+                    }
+                  >
+                    Redondear a peso
                   </button>
                 )}
               </div>

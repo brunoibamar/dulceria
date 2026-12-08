@@ -91,12 +91,12 @@ export function monthlyHtml(r) {
       : '<p>Sin movimientos en este mes.</p>');
   const groups = customerGroups(r);
   const clients =
-    '<h2>Ventas del mes por cliente</h2><p class="report-meta">Ordenados de mayor a menor por el total comprado en este mes. Cada apartado contiene las compras y abonos de ese cliente. El total comprado no es su deuda actual; los abonos pueden pagar compras de meses anteriores. Las ventas antiguas sin cliente asignado se muestran al final.</p>' +
+    '<h2>Ventas del mes por cliente</h2><p class="report-meta">Ordenados de mayor a menor por el total comprado en este mes. Cada apartado contiene las compras, abonos y saldos a favor de ese cliente. El total comprado no es su deuda actual; los movimientos de cuenta pueden corresponder a compras de meses anteriores. Las ventas antiguas sin cliente asignado se muestran al final.</p>' +
     (groups.length
       ? groups
           .map(
             (g, index) =>
-              `<details class="customer" open><summary><span class="customer-name">${g.id ? `${index + 1}. ` : ''}${escape(g.name)}</span><span class="customer-total">${cash(g.total)}</span><span class="customer-count">${g.sales.length} compra(s) en el mes</span></summary><div class="customer-body"><p><strong>Total comprado: ${cash(g.total)}</strong>${g.id ? ` · Abonos recibidos en el mes: ${cash(g.paid)}` : ''}</p>${table(
+              `<details class="customer" open><summary><span class="customer-name">${g.id ? `${index + 1}. ` : ''}${escape(g.name)}</span><span class="customer-total">${cash(g.total)}</span><span class="customer-count">${g.sales.length} compra(s) en el mes</span></summary><div class="customer-body"><p><strong>Total comprado: ${cash(g.total)}</strong>${g.id ? ` · Movimientos de cuenta recibidos en el mes: ${cash(g.paid)}` : ''}</p>${table(
                 'Compras',
                 ['Folio', 'Fecha', 'Estado', 'Detalle', 'Total'],
                 g.sales.map((sale) => [
@@ -120,9 +120,15 @@ export function monthlyHtml(r) {
               )}${
                 g.id
                   ? table(
-                      'Abonos del cliente',
-                      ['Folio', 'Fecha', 'Importe', 'Método'],
-                      g.payments.map((p) => [p.id, date(p.at), cash(p.amount), method(p.method)])
+                      'Movimientos de cuenta',
+                      ['Folio', 'Fecha', 'Tipo', 'Importe', 'Método'],
+                      g.payments.map((p) => [
+                        p.id,
+                        date(p.at),
+                        p.kind === 'credit' ? 'Saldo a favor' : 'Abono',
+                        cash(p.amount),
+                        method(p.method),
+                      ])
                     )
                   : ''
               }</div></details>`
@@ -176,9 +182,16 @@ export function monthlyHtml(r) {
   )}
   ${table('Piezas vendidas', ['Folio de venta', 'Producto', 'Piezas', 'Precio unitario', 'Costo unitario', 'Tipo de costo', 'Total'], items)}
   ${table(
-    'Abonos',
-    ['Folio', 'Fecha', 'Cuenta', 'Importe', 'Método'],
-    r.payments.map((p) => [p.id, date(p.at), person(p.person), cash(p.amount), method(p.method)])
+    'Movimientos de cuenta',
+    ['Folio', 'Fecha', 'Cuenta', 'Tipo', 'Importe', 'Método'],
+    r.payments.map((p) => [
+      p.id,
+      date(p.at),
+      person(p.person),
+      p.kind === 'credit' ? 'Saldo a favor' : 'Abono',
+      cash(p.amount),
+      method(p.method),
+    ])
   )}
   </details>
   ${table(

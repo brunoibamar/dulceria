@@ -322,6 +322,23 @@ export function pay(d, id, value, method = 'cash', { received = value, keepChang
   d.payments.push(payment);
   return d;
 }
+export function addAccountCredit(d, id, value, method = 'cash') {
+  const target = person(d, id);
+  if (target.archived) throw Error('Reactiva la cuenta antes de registrar saldo a favor.');
+  if (!amount(value) || value <= 0) throw Error('Indica un saldo a favor mayor a cero.');
+  if (!['cash', 'transfer'].includes(method)) throw Error('Elige efectivo o transferencia.');
+  d.payments.push({
+    id: uid(),
+    person: id,
+    amount: value,
+    applied: 0,
+    credit: value,
+    kind: 'credit',
+    method,
+    at: new Date().toISOString(),
+  });
+  return d;
+}
 export function validate(d) {
   const keys = ['products', 'people', 'sales', 'payments', 'stock'];
   if (!d || ![1, 2].includes(d.schema) || !keys.every((k) => Array.isArray(d[k])))
@@ -406,14 +423,18 @@ export function validate(d) {
     if (s.person && !s.voided) balances.set(s.person, balances.get(s.person) + s.total);
   }
   for (const p of d.payments) {
+    const creditEntry = p.kind === 'credit';
     if (p.method !== undefined && !['cash', 'transfer'].includes(p.method))
       throw Error('Método de abono inválido.');
+    if (p.kind !== undefined && !creditEntry) throw Error('Tipo de movimiento de cuenta inválido.');
     if (!amount(p.amount) || !p.amount || !people.has(p.person) || !dated(p))
       throw Error('Abono inválido.');
     if (
-      (p.applied !== undefined && (!amount(p.applied) || !p.applied || p.applied > p.amount)) ||
+      (p.applied !== undefined &&
+        (!amount(p.applied) || (creditEntry ? p.applied !== 0 : !p.applied) || p.applied > p.amount)) ||
       (p.credit !== undefined &&
         (!amount(p.credit) || p.credit !== p.amount - (p.applied ?? p.amount))) ||
+      (creditEntry && (p.applied !== 0 || p.credit !== p.amount)) ||
       (p.received !== undefined &&
         (p.method !== 'cash' ||
           !amount(p.received) ||

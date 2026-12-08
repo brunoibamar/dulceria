@@ -143,14 +143,14 @@ export default function Dashboard({ data, onVoid }) {
             <b>{money(saleCount ? Math.round(revenue / saleCount) : 0)}</b>
           </div>
           <div className="row line">
-            <span>Abonos recibidos</span>
+            <span>Abonos y saldos a favor</span>
             <b>{payments.length}</b>
           </div>
         </section>
       </div>
       <section className="panel">
         <div className="row">
-          <h2>Ventas y abonos</h2>
+          <h2>Ventas y movimientos de cuenta</h2>
           <span className="pill">{entries.length} registros</span>
         </div>
         <input

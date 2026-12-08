@@ -5,6 +5,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { transact } from './db.js';
 import {
   archivePerson,
+  addAccountCredit,
   deletePerson,
   cents,
   editPerson,
@@ -30,7 +31,7 @@ import { receivePurchase, recordReinvestment, correctReinvestment } from './inve
 import PersonButton from './PersonButton';
 import AccountPicker from './AccountPicker.jsx';
 import Modal from './Modal';
-import { CashPayment, DirectCharge, PaymentForm } from './Payments';
+import { AccountCreditForm, CashPayment, DirectCharge, PaymentForm } from './Payments';
 import HistoryList, { date } from './HistoryList';
 import VoidSaleForm from './VoidSaleForm.jsx';
 import Dashboard from './Dashboard';
@@ -62,6 +63,7 @@ const titleFor = (m) =>
     deleteProduct: 'Eliminar producto',
     product: m.product ? 'Editar producto' : 'Nuevo producto',
     pay: 'Registrar abono',
+    accountCredit: `Saldo a favor · ${m.person?.name}`,
     charge: 'Agregar a una cuenta',
     directCharge: `Nuevo cargo · ${m.person?.name}`,
     cash: 'Cobrar venta',
@@ -827,6 +829,13 @@ function App() {
                     >
                       − Abonar
                     </button>
+                    <button
+                      className="outline"
+                      disabled={p.archived}
+                      onClick={() => openModal({ type: 'accountCredit', person: p })}
+                    >
+                      ＋ A favor
+                    </button>
                   </div>
                 </section>
               ))}
@@ -1290,6 +1299,21 @@ function App() {
                   setModal(null);
               }}
             />
+          ) : modal.type === 'accountCredit' ? (
+            <AccountCreditForm
+              person={currentPerson}
+              currentBalance={debt(currentPerson.id)}
+              busy={busy}
+              onConfirm={async (amount, method) => {
+                if (
+                  await commit(
+                    (d) => addAccountCredit(d, currentPerson.id, amount, method),
+                    'Saldo a favor registrado para ' + currentPerson.name
+                  )
+                )
+                  setModal(null);
+              }}
+            />
           ) : modal.type === 'pay' ? (
             <PaymentForm
               person={currentPerson}
@@ -1397,6 +1421,13 @@ function App() {
                   onClick={() => openModal({ type: 'pay', person: currentPerson })}
                 >
                   Abonar
+                </button>
+                <button
+                  className="outline"
+                  disabled={currentPerson.archived}
+                  onClick={() => openModal({ type: 'accountCredit', person: currentPerson })}
+                >
+                  ＋ A favor
                 </button>
               </div>
               <HistoryList

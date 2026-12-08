@@ -147,6 +147,57 @@ export function DirectCharge({ person, busy, onConfirm }) {
     </>
   );
 }
+export function AccountCreditForm({ person, currentBalance, busy, onConfirm }) {
+  const [value, setValue] = useState('');
+  const [method, setMethod] = useState('cash');
+  let amount = 0;
+  try {
+    amount = cents(value);
+  } catch {}
+  const nextBalance = currentBalance - amount;
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (amount > 0) onConfirm(amount, method);
+      }}
+    >
+      <p>
+        Registra el dinero que ya recibiste y que la persona dejó para sus próximas compras. No se
+        anula ni se vuelve a registrar la venta.
+      </p>
+      <label>
+        Importe que quedará a favor ($)
+        <input
+          type="text"
+          inputMode="decimal"
+          pattern="[0-9]+([.,][0-9]{1,2})?"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          required
+        />
+      </label>
+      <label>
+        ¿Dónde recibiste el dinero?
+        <select value={method} onChange={(event) => setMethod(event.target.value)}>
+          <option value="cash">Efectivo</option>
+          <option value="transfer">Transferencia</option>
+        </select>
+      </label>
+      <p className="hint" aria-live="polite">
+        {nextBalance > 0
+          ? `Después de registrar este importe, todavía deberá ${money(nextBalance)}.`
+          : nextBalance < 0
+            ? `Saldo a favor después del registro: ${money(-nextBalance)}.`
+            : 'La cuenta quedará al corriente.'}
+      </p>
+      <button className="green full" disabled={busy || amount <= 0}>
+        {busy ? 'Guardando…' : 'Guardar saldo a favor'}
+      </button>
+    </form>
+  );
+}
 export function PaymentForm({ person, data, busy, onConfirm }) {
   const owed = balance(data, person.id),
     [value, setValue] = useState('');
