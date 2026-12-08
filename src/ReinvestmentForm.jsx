@@ -138,7 +138,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         (line.mode === 'new'
           ? line.name &&
             line.salePrice > 0 &&
-            /^\d+$/.test(line.salePriceInput) &&
+            /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput) &&
             !products.some((p) => normalize(p.name) === normalize(line.name))
           : !!line.product)
     );
@@ -156,7 +156,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
           );
         if (next.mode === 'new' && !next.salePriceTouched && costOrQuantityChanged) {
           const suggestion = suggestedSalePrice(next);
-          next.salePrice = suggestion ? String(Math.ceil(suggestion / 100)) : '';
+          next.salePrice = suggestion ? (suggestion / 100).toFixed(2) : '';
         }
         return next;
       })
@@ -304,6 +304,11 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 {line.product && (
                   <p className="selected-product">
                     Seleccionado: {line.product.name} · {line.product.stock} disponibles
+                  </p>
+                )}
+                {!line.product && line.mode === 'new' && line.query.trim().length >= 2 && matching.length === 0 && (
+                  <p className="selected-product" role="status">
+                    Producto nuevo · “{line.query.trim()}” no está registrado y se añadirá al guardar la reinversión.
                   </p>
                 )}
                 {!line.product && matching.length > 0 && (
@@ -455,11 +460,11 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   </small>
                 </label>
                 <label>
-                  Precio entero de venta por pieza ($)
+                  Precio de venta por pieza ($)
                   <input
                     type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]+"
+                    inputMode="decimal"
+                    pattern="[0-9]+([.,][0-9]{1,2})?"
                     autoComplete="off"
                     value={line.salePrice}
                     onFocus={(event) => event.currentTarget.select()}
@@ -470,11 +475,22 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                         salePriceTouched: true,
                       })
                     }
+                    onBlur={(event) => {
+                      const value = event.currentTarget.value.trim().replace(/,$/, '.');
+                      if (!/^\d+(?:\.\d{0,2})?$/.test(value)) return;
+                      try {
+                        const normalized = value.endsWith('.') ? `${value}00` : value;
+                        updateLine(index, {
+                          salePrice: (cents(normalized) / 100).toFixed(2),
+                          salePriceTouched: true,
+                        });
+                      } catch {}
+                    }}
                     required
                   />
                   <small>
-                    Puedes escribir 8, 12 o 100. El precio que pongas quedará guardado para las
-                    ventas.
+                    Escribe el precio en pesos, por ejemplo 10.00 o 100.00. Quedará guardado para
+                    las ventas.
                   </small>
                 </label>
                 <div className="row line">
@@ -492,12 +508,12 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     className="textbutton"
                     onClick={() =>
                       updateLine(index, {
-                        salePrice: String(Math.ceil(saleSuggestion / 100)),
+                        salePrice: (saleSuggestion / 100).toFixed(2),
                         salePriceTouched: false,
                       })
                     }
                   >
-                    Volver al sugerido: ${Math.ceil(saleSuggestion / 100)}
+                    Volver al sugerido: {money(saleSuggestion)}
                   </button>
                 )}
               </div>
