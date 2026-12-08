@@ -382,9 +382,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
               </label>
             ) : (
               <>
-                <div className="formgrid">
+                <div className="package-quantity-fields">
                   <label>
-                    Cajas o paquetes
+                    ¿Cuántos paquetes compraste?
                     <input
                       type="text"
                       inputMode="numeric"
@@ -396,7 +396,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     />
                   </label>
                   <label>
-                    Piezas por caja o paquete
+                    ¿Cuántas piezas trae cada paquete?
                     <input
                       type="text"
                       inputMode="numeric"
@@ -411,8 +411,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   </label>
                 </div>
                 <p className="hint">
-                  Ejemplo: 1 paquete con 12 piezas = 1 en “Cajas o paquetes” y 12 en “Piezas por
-                  caja o paquete”.
+                  {line.packages || 0} paquete{Number(line.packages) === 1 ? '' : 's'} ×{' '}
+                  {line.piecesPerPackage || 0} piezas por paquete = {line.quantity} piezas que se
+                  agregarán al inventario. Para compras por pieza, elige “Piezas sueltas”.
                 </p>
               </>
             )}

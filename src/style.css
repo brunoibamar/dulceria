@@ -1829,6 +1829,11 @@ summary:focus-visible {
 .reinvestment-line .formgrid {
   gap: 10px;
 }
+.reinvestment-line .package-quantity-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
 .selected-product {
   margin: 6px 0 10px;
   color: #efb3e3;
