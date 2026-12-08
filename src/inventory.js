@@ -47,7 +47,9 @@ function prepareItems(data, items, { editing = false } = {}) {
       !Number.isSafeInteger(item.total) ||
       item.total <= 0 ||
       item.total > MAX_AMOUNT ||
-      (item.purchaseUnit !== undefined && !['pieces', 'packages'].includes(item.purchaseUnit))
+      (item.purchaseUnit !== undefined && !['pieces', 'packages'].includes(item.purchaseUnit)) ||
+      (item.updateSalePrice &&
+        (!Number.isSafeInteger(item.salePrice) || item.salePrice <= 0 || item.salePrice > MAX_AMOUNT))
     )
       throw Error('Revisa cajas, piezas y costo de cada producto.');
     lineIds.add(item.lineId);
@@ -75,7 +77,8 @@ function prepareItems(data, items, { editing = false } = {}) {
     products.add(product.id);
     if (!Number.isSafeInteger(product.stock + quantity))
       throw Error(`No se pueden agregar tantas piezas de ${product.name}.`);
-    const unitCost = Math.round(item.total / quantity),
+    const previousPrice = product.price,
+      unitCost = Math.round(item.total / quantity),
       updateCost = item.mode === 'new' && !editing ? true : !!item.updateCost;
     if (item.purchaseUnit === 'packages') product.packageSize = item.piecesPerPackage;
     const priorCost =
@@ -86,6 +89,7 @@ function prepareItems(data, items, { editing = false } = {}) {
       product.cost = unitCost;
       product.costStatus = 'real';
     }
+    if (item.mode === 'existing' && item.updateSalePrice) product.price = item.salePrice;
     product.stock += quantity;
     data.stock.push({
       id: uid(),
@@ -108,6 +112,9 @@ function prepareItems(data, items, { editing = false } = {}) {
       total: item.total,
       cost: unitCost,
       updateCost,
+      updateSalePrice: item.mode === 'existing' && !!item.updateSalePrice,
+      previousPrice,
+      salePrice: product.price,
       previousCost: priorCost.cost,
       previousCostStatus: priorCost.status,
     };

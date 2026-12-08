@@ -12,6 +12,7 @@ const newLine = () => ({
   total: '',
   salePrice: '',
   salePriceTouched: false,
+  salePriceAction: 'keep',
   saleMargin: '30',
   updateCost: true,
 });
@@ -108,7 +109,8 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
       salePriceCents = 0;
     try {
       lineTotal = cents(line.total);
-      if (line.mode === 'new') salePriceCents = cents(line.salePrice);
+      if (line.mode === 'new' || line.salePriceAction === 'change')
+        salePriceCents = cents(line.salePrice);
     } catch {}
     const name = line.mode === 'new' ? line.query.trim() : product?.name || '';
     return {
@@ -148,7 +150,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
             line.salePriceCents > 0 &&
             /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput) &&
             !products.some((p) => normalize(p.name) === normalize(line.name))
-          : !!line.product)
+          : !!line.product &&
+            (line.salePriceAction !== 'change' ||
+              (line.salePriceCents > 0 &&
+                /^\d+(?:[.,]\d{1,2})?$/.test(line.salePriceInput))))
     );
 
   function updateLine(index, changes) {
@@ -159,10 +164,21 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         const next = { ...line, ...changes };
         const costOrQuantityChanged =
           changes.mode === 'new' ||
-          ['total', 'packages', 'piecesPerPackage', 'purchaseUnit', 'saleMargin'].some(
+          [
+            'total',
+            'packages',
+            'piecesPerPackage',
+            'purchaseUnit',
+            'saleMargin',
+            'salePriceAction',
+          ].some(
             (key) => key in changes
           );
-        if (next.mode === 'new' && !next.salePriceTouched && costOrQuantityChanged) {
+        if (
+          (next.mode === 'new' || next.salePriceAction === 'change') &&
+          !next.salePriceTouched &&
+          costOrQuantityChanged
+        ) {
           const suggestion = suggestedSalePrice(next);
           next.salePrice = suggestion ? (suggestion / 100).toFixed(2) : '';
         }
@@ -192,6 +208,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         product: line.product?.id || '',
         name: line.name,
         salePrice: line.salePriceCents,
+        updateSalePrice: line.mode === 'existing' && line.salePriceAction === 'change',
         purchaseUnit: line.purchaseUnit,
         packages: Number(line.packages),
         piecesPerPackage: line.purchaseUnit === 'pieces' ? 1 : Number(line.piecesPerPackage),
@@ -531,6 +548,104 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                 />
                 Actualizar el costo por pieza del producto
               </label>
+            )}
+            {!editing && line.mode === 'existing' && line.product && (
+              <div className="existing-price-choice">
+                <div className="row line">
+                  <span>Precio de venta guardado</span>
+                  <b>{money(line.product.price)}</b>
+                </div>
+                <p className="hint">¿Quieres conservar este precio o cambiarlo para esta compra?</p>
+                <div className="segments" role="group" aria-label={`Precio de ${line.product.name}`}>
+                  <button
+                    type="button"
+                    aria-pressed={line.salePriceAction !== 'change'}
+                    className={line.salePriceAction !== 'change' ? 'selected' : ''}
+                    onClick={() =>
+                      updateLine(index, {
+                        salePriceAction: 'keep',
+                        salePrice: '',
+                        salePriceTouched: false,
+                      })
+                    }
+                  >
+                    Conservar {money(line.product.price)}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={line.salePriceAction === 'change'}
+                    className={line.salePriceAction === 'change' ? 'selected' : ''}
+                    onClick={() =>
+                      updateLine(index, {
+                        salePriceAction: 'change',
+                        salePriceTouched: false,
+                      })
+                    }
+                  >
+                    Cambiar precio
+                  </button>
+                </div>
+                {line.salePriceAction === 'change' && (
+                  <>
+                    <label>
+                      Ganancia deseada sobre el costo (%)
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        pattern="[0-9]+([.,][0-9]{1,6})?"
+                        autoComplete="off"
+                        value={line.saleMargin}
+                        onChange={(event) => updateLine(index, { saleMargin: event.target.value })}
+                        required
+                      />
+                      <small>Se sugiere un precio con 30% sobre el nuevo costo por pieza.</small>
+                    </label>
+                    <label>
+                      Precio de venta por pieza ($)
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        pattern="[0-9]+([.,][0-9]{1,2})?"
+                        autoComplete="off"
+                        value={line.salePrice}
+                        onFocus={(event) => {
+                          if (!line.salePriceTouched) event.currentTarget.select();
+                        }}
+                        onChange={(event) =>
+                          updateLine(index, {
+                            salePrice: event.target.value,
+                            salePriceTouched: true,
+                          })
+                        }
+                        required
+                      />
+                    </label>
+                    {String(line.salePrice ?? '').trim() && (
+                      <p className="hint" aria-live="polite">
+                        Precio reconocido: {recognizedSalePrice(line.salePrice)}
+                      </p>
+                    )}
+                    <div className="row line">
+                      <span>Precio sugerido por pieza</span>
+                      <b>{saleSuggestion ? money(saleSuggestion) : '—'}</b>
+                    </div>
+                    {line.salePriceTouched && saleSuggestion > 0 && (
+                      <button
+                        type="button"
+                        className="textbutton"
+                        onClick={() =>
+                          updateLine(index, {
+                            salePrice: (saleSuggestion / 100).toFixed(2),
+                            salePriceTouched: false,
+                          })
+                        }
+                      >
+                        Usar precio sugerido {money(saleSuggestion)}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </section>
         );

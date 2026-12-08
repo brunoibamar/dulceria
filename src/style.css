@@ -1834,6 +1834,16 @@ summary:focus-visible {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
+.existing-price-choice {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #b597ff30;
+  border-radius: 14px;
+  background: #100b1d55;
+}
+.existing-price-choice .segments {
+  margin: 10px 0;
+}
 .selected-product {
   margin: 6px 0 10px;
   color: #efb3e3;
