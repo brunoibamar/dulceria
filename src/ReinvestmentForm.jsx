@@ -109,6 +109,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
       name,
       quantity,
       lineTotal,
+      salePriceInput: line.salePrice,
       salePrice,
       unitCost: quantity ? Math.round(lineTotal / quantity) : 0,
     };
@@ -137,6 +138,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
         (line.mode === 'new'
           ? line.name &&
             line.salePrice > 0 &&
+            /^\d+$/.test(line.salePriceInput) &&
             !products.some((p) => normalize(p.name) === normalize(line.name))
           : !!line.product)
     );
@@ -154,7 +156,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
           );
         if (next.mode === 'new' && !next.salePriceTouched && costOrQuantityChanged) {
           const suggestion = suggestedSalePrice(next);
-          next.salePrice = suggestion ? (suggestion / 100).toFixed(2) : '';
+          next.salePrice = suggestion ? String(Math.ceil(suggestion / 100)) : '';
         }
         return next;
       })
@@ -453,13 +455,15 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   </small>
                 </label>
                 <label>
-                  Precio de venta que vas a usar ($)
+                  Precio entero de venta por pieza ($)
                   <input
                     type="text"
-                    inputMode="decimal"
-                    pattern="[0-9]+([.,][0-9]{1,2})?"
+                    inputMode="numeric"
+                    pattern="[0-9]+"
                     autoComplete="off"
                     value={line.salePrice}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onClick={(event) => event.currentTarget.select()}
                     onChange={(event) =>
                       updateLine(index, {
                         salePrice: event.target.value,
@@ -468,7 +472,10 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     }
                     required
                   />
-                  <small>Este precio quedará guardado en la ficha para las ventas.</small>
+                  <small>
+                    Puedes escribir 8, 12 o 100. El precio que pongas quedará guardado para las
+                    ventas.
+                  </small>
                 </label>
                 <div className="row line">
                   <span>
@@ -485,26 +492,12 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     className="textbutton"
                     onClick={() =>
                       updateLine(index, {
-                        salePrice: String(saleSuggestion / 100),
+                        salePrice: String(Math.ceil(saleSuggestion / 100)),
                         salePriceTouched: false,
                       })
                     }
                   >
-                    Usar precio sugerido
-                  </button>
-                )}
-                {saleSuggestion > 0 && !line.salePriceTouched && (
-                  <button
-                    type="button"
-                    className="textbutton"
-                    onClick={() =>
-                      updateLine(index, {
-                        salePrice: String(Math.ceil(saleSuggestion / 100)),
-                        salePriceTouched: true,
-                      })
-                    }
-                  >
-                    Redondear a peso
+                    Volver al sugerido: ${Math.ceil(saleSuggestion / 100)}
                   </button>
                 )}
               </div>
