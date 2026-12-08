@@ -277,13 +277,25 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   <input
                     type="search"
                     value={line.query}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const query = event.target.value,
+                        normalizedQuery = normalize(query),
+                        exact = products.some(
+                          (product) => normalize(product.name) === normalizedQuery
+                        );
                       updateLine(index, {
-                        query: event.target.value,
+                        query,
                         product: '',
-                        mode: 'existing',
-                      })
-                    }
+                        mode: normalizedQuery.length >= 2 && !exact ? 'new' : 'existing',
+                        purchaseUnit: 'pieces',
+                        packages: '1',
+                        piecesPerPackage: '1',
+                        total: '',
+                        salePrice: '',
+                        salePriceTouched: false,
+                        saleMargin: '30',
+                      });
+                    }}
                     placeholder="Escribe el nombre del producto"
                   />
                 </label>
@@ -323,19 +335,6 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     ))}
                   </div>
                 )}
-                {!line.product &&
-                  line.query.trim() &&
-                  !products.some((product) => normalize(product.name) === normalize(line.query)) &&
-                  line.mode !== 'new' && (
-                    <button
-                      type="button"
-                      className="outline full add-new-product"
-                      onClick={() => updateLine(index, { mode: 'new' })}
-                    >
-                      ＋ Configurar “{line.query.trim()}” como producto nuevo
-                      <small>Se abrirán los campos de costo y precio de venta.</small>
-                    </button>
-                  )}
               </>
             )}
 
@@ -439,7 +438,22 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                   </button>
                 </div>
                 <label>
-                  Precio de venta por pieza ($)
+                  Ganancia deseada sobre el costo (%)
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]+([.,][0-9]{1,6})?"
+                    autoComplete="off"
+                    value={line.saleMargin}
+                    onChange={(event) => updateLine(index, { saleMargin: event.target.value })}
+                    required
+                  />
+                  <small>
+                    Inicia en 30%. El precio sugerido añade este porcentaje al costo por pieza.
+                  </small>
+                </label>
+                <label>
+                  Precio de venta que vas a usar ($)
                   <input
                     type="text"
                     inputMode="decimal"
@@ -454,19 +468,7 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     }
                     required
                   />
-                </label>
-                <label>
-                  Ganancia deseada sobre el costo (%)
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    pattern="[0-9]+([.,][0-9]{1,6})?"
-                    autoComplete="off"
-                    value={line.saleMargin}
-                    onChange={(event) => updateLine(index, { saleMargin: event.target.value })}
-                    required
-                  />
-                  <small>Inicia en 30%. El precio sugerido añade este porcentaje al costo por pieza.</small>
+                  <small>Este precio quedará guardado en la ficha para las ventas.</small>
                 </label>
                 <div className="row line">
                   <span>
