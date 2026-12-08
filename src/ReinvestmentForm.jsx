@@ -26,6 +26,14 @@ function lineQuantity(line) {
     : 0;
 }
 
+function recognizedSalePrice(value) {
+  try {
+    return money(cents(value));
+  } catch {
+    return 'escribe un precio válido';
+  }
+}
+
 function rememberedPackageSize(data, productId) {
   const saved = data.products.find((product) => product.id === productId)?.packageSize;
   if (Number.isSafeInteger(saved) && saved > 1) return saved;
@@ -468,7 +476,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     pattern="[0-9]+([.,][0-9]{1,2})?"
                     autoComplete="off"
                     value={line.salePrice}
-                    onFocus={(event) => event.currentTarget.select()}
+                    onFocus={(event) => {
+                      if (!line.salePriceTouched) event.currentTarget.select();
+                    }}
                     onChange={(event) =>
                       updateLine(index, {
                         salePrice: event.target.value,
@@ -482,15 +492,9 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     con punto o coma.
                   </small>
                 </label>
-                {line.salePrice.trim() && (
+                {String(line.salePrice ?? '').trim() && (
                   <p className="hint" aria-live="polite">
-                    Precio reconocido: {(() => {
-                      try {
-                        return money(cents(line.salePrice));
-                      } catch {
-                        return 'escribe un precio válido';
-                      }
-                    })()}
+                    Precio reconocido: {recognizedSalePrice(line.salePrice)}
                   </p>
                 )}
                 <div className="row line">
