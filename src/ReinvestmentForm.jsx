@@ -469,31 +469,30 @@ export default function ReinvestmentForm({ data, available, busy, movement, onCo
                     autoComplete="off"
                     value={line.salePrice}
                     onFocus={(event) => event.currentTarget.select()}
-                    onClick={(event) => event.currentTarget.select()}
                     onChange={(event) =>
                       updateLine(index, {
                         salePrice: event.target.value,
                         salePriceTouched: true,
                       })
                     }
-                    onBlur={(event) => {
-                      const value = event.currentTarget.value.trim().replace(/,$/, '.');
-                      if (!/^\d+(?:\.\d{0,2})?$/.test(value)) return;
-                      try {
-                        const normalized = value.endsWith('.') ? `${value}00` : value;
-                        updateLine(index, {
-                          salePrice: (cents(normalized) / 100).toFixed(2),
-                          salePriceTouched: true,
-                        });
-                      } catch {}
-                    }}
                     required
                   />
                   <small>
-                    Escribe el precio en pesos, por ejemplo 10.00 o 100.00. Quedará guardado para
-                    las ventas.
+                    Escribe las cifras seguidas: 1, luego 2 para formar 12. Puedes añadir centavos
+                    con punto o coma.
                   </small>
                 </label>
+                {line.salePrice.trim() && (
+                  <p className="hint" aria-live="polite">
+                    Precio reconocido: {(() => {
+                      try {
+                        return money(cents(line.salePrice));
+                      } catch {
+                        return 'escribe un precio válido';
+                      }
+                    })()}
+                  </p>
+                )}
                 <div className="row line">
                   <span>
                     Precio sugerido por pieza
